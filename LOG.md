@@ -70,6 +70,23 @@ Before step 3, I changed the plan, and it's recorded in `CLAUDE.md`: the court m
 
 **Not tested:** how it **feels** with a real keyboard (only scripted input so far), Low quality with the player, the front of the astronaut close up, and the steal/block key (it needs a defender, step 4).
 
+## 2026-11-27: Dribble moves (branch `step-3b-dribble-moves`)
+
+**Prompt:** "its working, can we add crossover animations. have crossover be "C" and behind the back be "B""
+
+**What happened:**
+- I played step 3 and it worked. Step 3 is not merged into `main` yet; this branch is built on top of it.
+- The player can now dribble with either hand. **C** = crossover (one bounce in front of the body to the other hand), **B** = behind the back (the ball swings behind the legs to the other hand). Each move gives a small burst toward the new side, both arms reach for the ball, and the body leans (crossover) or twists (behind the back). Pressing Space during a move cancels it and starts the shot.
+- The camera key moved from C to **V**.
+
+**Tested (seen myself):**
+- `npm test`: 18/18 pass (no new unit tests; the move code lives in `player.js`, which needs Three.js).
+- Scripted Electron run (`tests/smoke/dribble-moves-check.js`): right hand → crossover → left hand → behind the back → right hand, ball stayed within 0.47 m of the player, still holding it at the end. 246–250 fps.
+- Screenshots mid-move (`tests/smoke/dribble-move-pose.js`) show the crossover bounce in front and the behind-the-back bounce behind the legs.
+- One screenshot run showed a shot I hadn't scripted. It did not happen again in three reruns; most likely a real key press reached the window while it loaded, but that is a guess.
+
+**Not tested:** how the moves feel with a real keyboard, doing moves while sprinting, and chaining moves quickly.
+
 ## Credits
 
 - Hand-tracking code (`src/hands.js`, `src/gestures.js`) will be adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`, branch `feature/level1-camera-audio`) in step 6.

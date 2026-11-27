@@ -97,7 +97,7 @@ window.addEventListener('resize', () => {
 setQuality(settings.quality);
 
 // ----- debug hooks for automated screenshots (game logic does not depend on these) -----
-const scripted = { forward: 0, right: 0, sprint: false, shootDown: false, shootUp: false, active: false };
+const scripted = { forward: 0, right: 0, sprint: false, shootDown: false, shootUp: false, crossover: false, behindBack: false, active: false };
 window.__streetball = {
   setQuality,
   setView: (i) => {
@@ -119,7 +119,7 @@ renderer.setAnimationLoop((timestamp) => {
 
   if (keys.wasPressed('KeyQ')) setQuality(settings.quality === 'high' ? 'low' : 'high');
   if (keys.wasPressed('KeyF')) toggleFullscreen();
-  if (keys.wasPressed('KeyC')) {
+  if (keys.wasPressed('KeyV')) {
     rig.nextView();
     updateInfo();
   }
@@ -132,6 +132,8 @@ renderer.setAnimationLoop((timestamp) => {
         sprint: keys.isDown('ShiftLeft') || keys.isDown('ShiftRight'),
         shootDown: keys.wasPressed('Space'),
         shootUp: keys.wasReleased('Space'),
+        crossover: keys.wasPressed('KeyC'),
+        behindBack: keys.wasPressed('KeyB'),
       };
 
   const events = [];

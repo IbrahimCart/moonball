@@ -11,6 +11,14 @@ const ACCEL = 18;
 const PICKUP_RANGE = 0.85;
 const BODY_RADIUS = 0.35;
 
+// Dribble moves: the ball switches hands with one bounce in front (crossover) or behind the body.
+const MOVES = {
+  cross: { duration: 0.32, ahead: 0.42, kick: 2.2 },
+  btb: { duration: 0.42, ahead: -0.42, kick: 1.3 },
+};
+const DRIBBLE_SIDE = 0.32;
+const smooth = (t) => t * t * (3 - 2 * t);
+
 export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
   const rig = makeAstronaut(look);
   scene.add(rig.root);
@@ -31,6 +39,8 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
     jump: 0,
     jumpVel: 0,
     dribblePhase: 0,
+    hand: 1, // dribbling hand: 1 = right, -1 = left
+    move: null, // active dribble move: {kind, t, from, y0}
     lastShot: null,
     pickupCooldown: 0,
   };
@@ -74,14 +84,27 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
     // face movement direction; face the hoop while shooting
     let targetFacing = p.facing;
     if (planted && p.hasBall) targetFacing = Math.atan2(0 - p.pos.x, COURT.hoopZ - p.pos.z);
-    else if (speed > 0.4) targetFacing = Math.atan2(p.vel.x, p.vel.z);
+    else if (speed > 0.4 && !p.move) targetFacing // hold facing during a dribble move's sideways burst = Math.atan2(p.vel.x, p.vel.z);
     let dF = targetFacing - p.facing;
     dF = Math.atan2(Math.sin(dF), Math.cos(dF));
     p.facing += dF * Math.min(1, dt * 12);
     p.runPhase += speed * dt * 2.4;
 
+    // ----- dribble moves (C = crossover, B = behind the back) -----
+    const wantMove = input.crossover ? 'cross' : input.behindBack ? 'btb' : null;
+    if (wantMove && p.hasBall && !p.charging && p.jump === 0 && !p.move) {
+      p.move = { kind: wantMove, t: 0, from: p.hand, y0: ball.p.y };
+      // burst toward the new hand's side: the player's right is (-cos f, sin f)
+      const newSide = -p.hand;
+      const kick = MOVES[wantMove].kick;
+      p.vel.x += -Math.cos(p.facing) * newSide * kick;
+      p.vel.z += Math.sin(p.facing) * newSide * kick;
+      events.push({ type: 'move', kind: wantMove });
+    }
+
     // ----- shooting -----
     if (p.hasBall && input.shootDown && !p.charging && p.jump === 0) {
+      p.move = null; // a shot cancels a dribble move
       p.charging = true;
       p.chargeTime = 0;
       p.sprintAtStart = speed > JOG + 0.5;
@@ -111,6 +134,9 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
         runPhase: p.runPhase,
         speed: speed / SPRINT,
         dribble: dribbling,
+        hand: p.move ? p.move.from : p.hand,
+        move: p.move ? p.move.kind : null,
+        moveT: p.move ? p.move.t : 0,
         ballY: ball.p.y,
         shoot: p.shotAnim,
         jump: p.jump,
@@ -130,19 +156,48 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
         ball.p.z = p.pos.z + Math.cos(p.facing) * fwd;
         ball.p.y = lift * rig.height;
       } else {
-        // dribble: ball bounces between the right hand and the floor beside the player
-        p.dribblePhase += dt * (2.2 + speed * 0.35) * Math.PI;
-        const side = 0.32;
-        const ahead = 0.25 + speed * 0.04;
-        // right-hand side: for facing direction (sin f, cos f) the player's right is (-cos f, sin f)
-        const sx = -Math.cos(p.facing) * side + Math.sin(p.facing) * ahead;
-        const sz = Math.sin(p.facing) * side + Math.cos(p.facing) * ahead;
+        // dribble: ball bounces between the dribbling hand and the floor beside the player
         const top = 0.95 * rig.height;
         const prevY = ball.p.y;
-        const c = Math.abs(Math.cos(p.dribblePhase));
-        ball.p.x = p.pos.x + sx;
-        ball.p.z = p.pos.z + sz;
-        ball.p.y = BALL_RADIUS + (top - BALL_RADIUS) * c;
+        const baseAhead = 0.25 + speed * 0.04;
+        let lateral; // + = player's right
+        let ahead;
+        if (p.move) {
+          // switch hands with one bounce, in front of (crossover) or behind (behind the back) the body
+          const m = MOVES[p.move.kind];
+          p.move.t = Math.min(1, p.move.t + dt / m.duration);
+          const t = p.move.t;
+          const arc = Math.sin(Math.PI * t);
+          if (p.move.kind === 'cross') {
+            lateral = DRIBBLE_SIDE * p.move.from * (1 - 2 * smooth(t));
+            ahead = baseAhead + (m.ahead - baseAhead) * arc;
+          } else {
+            // swing back first, then across, so the ball goes round the legs
+            lateral = p.move.from * Math.cos(Math.PI * t) * (DRIBBLE_SIDE + 0.12 * arc);
+            ahead = baseAhead + (m.ahead - baseAhead) * arc;
+          }
+          // down to the floor by half way, then back up to the new hand
+          if (t < 0.5) {
+            const u = t / 0.5;
+            ball.p.y = BALL_RADIUS + (p.move.y0 - BALL_RADIUS) * (1 - u * u);
+          } else {
+            const u = (t - 0.5) / 0.5;
+            ball.p.y = BALL_RADIUS + (top - BALL_RADIUS) * (1 - (1 - u) * (1 - u));
+          }
+          if (t >= 1) {
+            p.hand = -p.move.from;
+            p.move = null;
+            p.dribblePhase = 0; // at the top of the bounce, in the new hand
+          }
+        } else {
+          p.dribblePhase += dt * (2.2 + speed * 0.35) * Math.PI;
+          lateral = DRIBBLE_SIDE * p.hand;
+          ahead = baseAhead;
+          ball.p.y = BALL_RADIUS + (top - BALL_RADIUS) * Math.abs(Math.cos(p.dribblePhase));
+        }
+        // for facing direction (sin f, cos f) the player's right is (-cos f, sin f)
+        ball.p.x = p.pos.x - Math.cos(p.facing) * lateral + Math.sin(p.facing) * ahead;
+        ball.p.z = p.pos.z + Math.sin(p.facing) * lateral + Math.cos(p.facing) * ahead;
         if (prevY > BALL_RADIUS + 0.05 && ball.p.y <= BALL_RADIUS + 0.05) events.push({ type: 'dribble' });
       }
       ball.v.x = p.vel.x;

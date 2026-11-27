@@ -9,8 +9,9 @@ TCSS 490 Artifact 5 ("The Moonshot").
 
 - **WASD**: move (relative to the camera) · **Shift**: sprint
 - **Hold Space** to rise into your shot, and **release when the meter is in the green**. Releasing early falls short, releasing late goes long. Shooting right after a sprint is less accurate.
+- **C**: crossover · **B**: behind the back. Both switch the ball to your other hand with a quick burst to that side.
 - Walk over a loose ball to pick it up.
-- **C**: camera (Follow, then 4 fixed views you can drag around) · **Q** or the button: Low/High quality · **F**: fullscreen
+- **V**: camera (Follow, then 4 fixed views you can drag around) · **Q** or the button: Low/High quality · **F**: fullscreen
 
 Low quality turns off shadows and renders at 1x pixel ratio. The FPS readout is at the top right.
 
