@@ -13,6 +13,16 @@ TCSS 490 Artifact 5 ("The Moonshot").
 - Walk over a loose ball to pick it up.
 - **V**: camera (Follow, then 4 fixed views you can drag around) · **Q** or the button: Low/High quality · **F**: fullscreen
 
+### Xbox controller
+
+Plug it in (USB or Bluetooth) and press any button. The game shows "Controller connected" and the help line switches to controller buttons. Keyboard and controller both work at the same time.
+
+- **Left stick**: move (partial tilt = slower) · **RT**: sprint
+- **Hold X** to shoot, release in the green
+- **LB** or flick the **right stick** left/right: crossover · **RB** or flick the right stick down: behind the back
+- **View** button: camera
+- A short rumble when you score
+
 Low quality turns off shadows and renders at 1x pixel ratio. The FPS readout is at the top right.
 
 ## Run it (development)

@@ -101,6 +101,20 @@ Before step 3, I changed the plan, and it's recorded in `CLAUDE.md`: the court m
 
 **Not tested:** how it feels on a real keyboard, and whether the moves read well from the follow camera at full speed (screenshots are still frames).
 
+## 2026-11-27: Xbox controller (branch `step-3c-controller`, on top of the dribble moves)
+
+**Prompt:** "make it compatible with a xbox controlelr"
+
+**What happened:**
+- Uses the browser Gamepad API (built into Electron, no install, no permission, nothing leaves the PC). The button mapping is pure code in `src/sim/gamepad.js` so it can be unit tested.
+- **Controls:** left stick moves (analog, with a dead zone for stick drift), RT sprints, hold/release X to shoot, LB or a right-stick sideways flick for a crossover, RB or a right-stick down flick for a behind-the-back, View cycles the camera. Scoring gives a short rumble. The help line changes when a controller connects.
+- Keyboard and controller work together. A shot starts on the first press of Space or X and releases when neither is held.
+- A and B are left free on purpose for passing and steals/blocks in step 4. The D-pad stays free for teammate orders.
+
+**Tested (seen myself):** `npm test` 37/37 pass (7 new: dead zone, stick directions, sprint/shoot, one move per press, flick once per flick, camera button, choosing the right controller). Scripted Electron run with a **fake** controller fed into the game's real input code: the stick moved the player 2.18 m, LB did a crossover, a down-flick did a behind-the-back, and holding then releasing X fired a shot.
+
+**Not tested:** a **real** Xbox controller. I don't have one connected, so whether Windows and Electron hand it to the game, the feel of the stick, and rumble are all unconfirmed.
+
 ## Credits
 
 - Hand-tracking code (`src/hands.js`, `src/gestures.js`) will be adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`, branch `feature/level1-camera-audio`) in step 6.

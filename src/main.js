@@ -9,6 +9,7 @@ import { makeBallTexture } from './textures.js';
 import { makeKeyboard } from './input.js';
 import { makePlayer } from './player.js';
 import { makeHud } from './hud.js';
+import { readPad, pickPad } from './sim/gamepad.js';
 import { createBall, stepBall, isResting, BALL_RADIUS } from './sim/ballPhysics.js';
 
 const canvas = document.getElementById('game');
@@ -61,11 +62,40 @@ function onEvents(events) {
       stats.made++;
       stats.points += pendingShot.points;
       hud.flash(`${e.swish ? 'Swish! ' : ''}+${pendingShot.points}`, 'good');
+      rumble(0.25, 0.5, 180);
       hud.setScore(stats.points, stats.made, stats.attempts);
       pendingShot = null;
     } else if (e.type === 'pickup') {
       pendingShot = null;
     }
+  }
+}
+
+// ----- Xbox controller (Gamepad API; no permission needed, nothing leaves the PC) -----
+const helpEl = document.getElementById('help');
+const KEYBOARD_HELP = helpEl.textContent;
+const PAD_HELP =
+  'Left stick move · RT sprint · hold X to shoot, release in the green · LB or flick right stick sideways: crossover · RB or flick right stick down: behind the back · View: camera';
+let padState = null;
+let activePad = null;
+const getPads = () => (navigator.getGamepads ? navigator.getGamepads() : []);
+window.addEventListener('gamepadconnected', (e) => {
+  hud.flash('Controller connected', 'good');
+  helpEl.textContent = PAD_HELP;
+  console.info(`[pad] connected: ${e.gamepad.id} (mapping: ${e.gamepad.mapping || 'none'})`);
+});
+window.addEventListener('gamepaddisconnected', () => {
+  if (!pickPad(getPads())) {
+    hud.flash('Controller disconnected', 'bad');
+    helpEl.textContent = KEYBOARD_HELP;
+    padState = null;
+  }
+});
+function rumble(weak, strong, ms) {
+  try {
+    activePad?.vibrationActuator?.playEffect('dual-rumble', { duration: ms, weakMagnitude: weak, strongMagnitude: strong });
+  } catch {
+    /* not every controller or browser supports rumble */
   }
 }
 
@@ -113,28 +143,38 @@ window.__streetball = {
 // ----- main loop -----
 const timer = new THREE.Timer();
 const anchor = new THREE.Vector3();
+let wasShootHeld = false;
 renderer.setAnimationLoop((timestamp) => {
   timer.update(timestamp);
   const dt = Math.min(timer.getDelta(), 1 / 30); // avoid huge steps after a stall
 
+  // controller snapshot (if one is plugged in)
+  activePad = pickPad(getPads());
+  const pad = activePad ? (padState = readPad(activePad, padState)) : null;
+
   if (keys.wasPressed('KeyQ')) setQuality(settings.quality === 'high' ? 'low' : 'high');
   if (keys.wasPressed('KeyF')) toggleFullscreen();
-  if (keys.wasPressed('KeyV')) {
+  if (keys.wasPressed('KeyV') || pad?.camera) {
     rig.nextView();
     updateInfo();
   }
 
+  // keyboard and controller work together; shooting starts on the first press of either
+  // and releases when neither is held
+  const shootHeld = keys.isDown('Space') || Boolean(pad?.shoot);
+  const clamp1 = (v) => Math.max(-1, Math.min(1, v));
   const input = scripted.active
     ? scripted
     : {
-        forward: (keys.isDown('KeyW') ? 1 : 0) - (keys.isDown('KeyS') ? 1 : 0),
-        right: (keys.isDown('KeyD') ? 1 : 0) - (keys.isDown('KeyA') ? 1 : 0),
-        sprint: keys.isDown('ShiftLeft') || keys.isDown('ShiftRight'),
-        shootDown: keys.wasPressed('Space'),
-        shootUp: keys.wasReleased('Space'),
-        crossover: keys.wasPressed('KeyC'),
-        behindBack: keys.wasPressed('KeyB'),
+        forward: clamp1((keys.isDown('KeyW') ? 1 : 0) - (keys.isDown('KeyS') ? 1 : 0) + (pad?.forward ?? 0)),
+        right: clamp1((keys.isDown('KeyD') ? 1 : 0) - (keys.isDown('KeyA') ? 1 : 0) + (pad?.right ?? 0)),
+        sprint: keys.isDown('ShiftLeft') || keys.isDown('ShiftRight') || Boolean(pad?.sprint),
+        shootDown: shootHeld && !wasShootHeld,
+        shootUp: !shootHeld && wasShootHeld,
+        crossover: keys.wasPressed('KeyC') || Boolean(pad?.crossover),
+        behindBack: keys.wasPressed('KeyB') || Boolean(pad?.behindBack),
       };
+  wasShootHeld = shootHeld;
 
   const events = [];
   player.update(dt, input, rig.yaw(), ball, events);
