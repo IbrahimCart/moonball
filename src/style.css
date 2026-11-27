@@ -11,6 +11,7 @@ html, body {
   display: block;
   width: 100vw;
   height: 100vh;
+  touch-action: none;
 }
 
 #hud {
@@ -23,7 +24,7 @@ html, body {
 
 #title {
   font-size: 20px;
-  font-weight: 700;
+  font-weight: 800;
   letter-spacing: 0.04em;
 }
 
@@ -31,4 +32,46 @@ html, body {
   margin-top: 4px;
   font-size: 12px;
   opacity: 0.75;
+}
+
+#topright {
+  position: fixed;
+  top: 12px;
+  right: 16px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+#fps {
+  font: 600 12px ui-monospace, Consolas, monospace;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.45);
+  min-width: 52px;
+  text-align: right;
+}
+
+#qualityBtn {
+  font: 600 12px system-ui, "Segoe UI", sans-serif;
+  color: #f4efe6;
+  background: rgba(20, 22, 32, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 6px;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+#qualityBtn:hover { background: rgba(40, 44, 62, 0.85); }
+#qualityBtn:focus-visible { outline: 2px solid #ffb35c; outline-offset: 2px; }
+
+#help {
+  position: fixed;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 12px;
+  opacity: 0.6;
+  pointer-events: none;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+  white-space: nowrap;
 }

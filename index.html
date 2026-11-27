@@ -4,9 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self'; worker-src 'self' blob:">
+        content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-Bufz0ylsvH5VX0RelLTkdCzDLj+JPhHmKTdEC0GXlzs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' blob:; worker-src 'self' blob:">
   <title>Streetball Moonshot</title>
   <link rel="stylesheet" href="./src/style.css">
+  <script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -14,6 +15,11 @@
     <div id="title">Streetball Moonshot</div>
     <div id="info"></div>
   </div>
+  <div id="topright">
+    <span id="fps">-- fps</span>
+    <button id="qualityBtn" type="button" title="Toggle quality (Q)">Quality: High</button>
+  </div>
+  <div id="help">Drag to look around · C camera view · Q quality · F fullscreen</div>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

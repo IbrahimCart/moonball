@@ -1,10 +1,34 @@
 // Electron main process: one window, local files only, camera is the only permission allowed.
 'use strict';
 
-const { app, BrowserWindow, protocol, session } = require('electron');
+const { app, BrowserWindow, protocol, session, ipcMain } = require('electron');
 const path = require('path');
 const fs = require('fs/promises');
 const { resolveAppPath, APP_HOST } = require('./app-path');
+const { parseSettings, sanitizeSettings } = require('./settings-core');
+
+// During development (`npm start`), keep Electron's data folder inside the project
+// instead of %AppData%. The installed game uses the normal per-user folder.
+if (!app.isPackaged) {
+  app.setPath('userData', path.join(__dirname, '.userdata'));
+}
+
+const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
+
+async function loadSettings() {
+  try {
+    return parseSettings(await fs.readFile(settingsFile(), 'utf8'));
+  } catch {
+    return parseSettings('');
+  }
+}
+
+async function saveSettings(input) {
+  const clean = sanitizeSettings(input);
+  await fs.mkdir(path.dirname(settingsFile()), { recursive: true });
+  await fs.writeFile(settingsFile(), JSON.stringify(clean, null, 2), 'utf8');
+  return clean;
+}
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -28,10 +52,11 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);
 
-function createWindow() {
+function createWindow(settings) {
   const win = new BrowserWindow({
     width: 1280,
     height: 720,
+    fullscreen: Boolean(settings.fullscreen),
     minWidth: 800,
     minHeight: 450,
     backgroundColor: '#0b0d14',
@@ -59,21 +84,29 @@ function createWindow() {
       if (e.level === 'error' || e.level === 'warning') console.log(`[page ${e.level}] ${e.message}`);
     });
     win.webContents.on('did-fail-load', (_e, code, desc, url) => console.log(`[smoke] load failed ${code} ${desc} ${url}`));
+    // Optional: STREETBALL_SMOKE_JS runs in the page before the screenshot; STREETBALL_SMOKE_OUT names the file.
     win.webContents.once('did-finish-load', () => {
       setTimeout(async () => {
+        if (process.env.STREETBALL_SMOKE_JS) {
+          await win.webContents.executeJavaScript(process.env.STREETBALL_SMOKE_JS);
+          await new Promise((r) => setTimeout(r, 3000));
+        }
         const img = await win.webContents.capturePage();
-        await fs.writeFile(path.join(__dirname, 'smoke.png'), img.toPNG());
-        const text = await win.webContents.executeJavaScript('document.getElementById("info").textContent');
+        const out = (process.env.STREETBALL_SMOKE_OUT || 'smoke').replace(/[^\w-]/g, '');
+        await fs.writeFile(path.join(__dirname, `${out}.png`), img.toPNG());
+        const text = await win.webContents.executeJavaScript(
+          '[document.getElementById("info").textContent, document.getElementById("fps")?.textContent].join(" | ")'
+        );
         console.log(`[smoke] loaded OK; HUD says: ${text}`);
         app.quit();
-      }, 2000);
+      }, 4000);
     });
   }
 
   win.loadURL(`${APP_ORIGIN}/index.html`);
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   // Read files straight from disk (not via file:// requests, which the request filter below blocks).
   protocol.handle('app', async (request) => {
     const filePath = resolveAppPath(request.url, __dirname);
@@ -108,10 +141,25 @@ app.whenReady().then(() => {
     callback({ cancel: !allowed });
   });
 
-  createWindow();
+  // Only accept IPC from the app's own page.
+  const fromApp = (event) => {
+    const url = event.senderFrame && event.senderFrame.url;
+    return typeof url === 'string' && url.startsWith(APP_ORIGIN + '/');
+  };
+  ipcMain.handle('settings:load', (event) => (fromApp(event) ? loadSettings() : null));
+  ipcMain.handle('settings:save', (event, s) => (fromApp(event) ? saveSettings(s) : null));
+  ipcMain.handle('window:fullscreen', (event, on) => {
+    if (!fromApp(event)) return false;
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (win) win.setFullScreen(Boolean(on));
+    return Boolean(on);
+  });
 
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  const settings = await loadSettings();
+  createWindow(settings);
+
+  app.on('activate', async () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow(await loadSettings());
   });
 });
 

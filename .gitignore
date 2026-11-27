@@ -1,6 +1,7 @@
 node_modules/
 dist/
 *.log
-smoke.png
+smoke*.png
+.userdata/
 .DS_Store
 Thumbs.db

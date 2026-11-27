@@ -26,6 +26,27 @@ An honest log of how this project was built with Claude Code (Claude desktop app
 
 **Not tested:** frame rate (no FPS readout yet), whether the camera permission rule works (no camera code yet), and packaging (`npm run dist`, step 8).
 
+## 2026-11-26: Court and look (brief step 2)
+
+**Prompt:** "Commit, then step 2."
+
+**What happened:**
+- Step 1 commit failed at first because git had no author identity. I chose to use `artanlinked@gmail.com` (set for this repo only), then committed `61f86dd`.
+- Added an import map so Three.js add-ons (OrbitControls, BufferGeometryUtils) load from `node_modules`, with its SHA-256 hash in the CSP so no `'unsafe-inline'` is needed.
+- Settings file: `settings.json` holds quality, fullscreen, hand mode and volume, validated by `settings-core.js` (3 new unit tests). Dev runs keep Electron's data in `D:\streetball\.userdata` instead of `%AppData%`. The installed game will use the normal per-user folder.
+- Everything visual is drawn in code on canvas: cracked asphalt with aggregate, stains and patches; painted court lines with wear, a painted key and a "MOONSHOT" centre circle; chain-link fence; a backboard with grime and ball marks; a basketball with seams; building windows; and lamp glows.
+- Built a FIBA-size half court (15 x 14 m), hoop (pole, arms, backboard, rim, diamond-pattern net kept as line geometry for animation in step 5), fence with entrance gap, bench, trash can, 4 floodlights (spotlights with shadows plus glow sprites), a code-made skyline (110 buildings merged into one draw call) and a gradient dusk sky shader with faint stars.
+- Camera: 4 preset views (C to cycle), mouse drag to orbit. The player follow camera comes in step 3.
+- Quality toggle (button and Q key): Low turns off shadows and caps pixel ratio at 1. FPS readout at top right.
+- **Problems found from screenshots and fixed:** buildings too close with giant windows (moved out, made shorter, smaller windows); the chain-link fence vanished at a distance (thicker wire plus `alphaToCoverage`); Three.js r187 removed `PCFSoftShadowMap` (switched to `PCFShadowMap` with a shadow radius); 381 draw calls (merged fence posts/rails and buildings, now 185 on High and 43 on Low).
+
+**Tested (seen myself):**
+- `npm test`: 6/6 pass.
+- Electron smoke runs on this PC (RTX 3060 Ti, 1264x681 window): High 250 fps, worst frame 5 ms, 185 draw calls, 28k triangles. Low 250 fps, worst 5 ms, 43 calls, 7.4k triangles. Both hit what looks like the display's frame cap, so **this PC cannot show the speed difference between Low and High.** Laptop speed is not tested.
+- Chrome view in the Claude Browser pane renders the same scene. Its fps reading (2-13) is not meaningful because the pane throttles frames. The quality button switched to Low and saved the setting to localStorage.
+
+**Not tested / known weak spots:** fullscreen toggle (F) not tried; the nearest buildings read as plain black boxes and hide most of the sunset (to improve in step 5); High vs Low shadows look only slightly different from the default camera.
+
 ## Credits
 
 - Hand-tracking code (`src/hands.js`, `src/gestures.js`) will be adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`, branch `feature/level1-camera-audio`) in step 6.

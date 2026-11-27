@@ -3,7 +3,14 @@
 A 3D 1v1 half-court streetball game for Windows, with optional webcam hand-gesture controls.
 TCSS 490 Artifact 5 ("The Moonshot").
 
-> Status: **step 1 of 8**. An empty 3D scene opens in a desktop window. The game itself has not been built yet.
+> Status: **step 2 of 8**. The dusk court, hoop, fence, floodlights and city are built, and you can look around. There is no player or gameplay yet.
+
+## Current controls (step 2)
+
+- Drag with the mouse to look around, and use the scroll wheel to zoom.
+- **C**: next camera view · **Q** or the button: Low/High quality · **F**: fullscreen
+
+Low quality turns off shadows and renders at 1x pixel ratio. The FPS readout is at the top right.
 
 ## Run it (development)
 

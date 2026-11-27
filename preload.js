@@ -1,8 +1,7 @@
 // Small, explicit bridge between the sandboxed page and Electron.
-// Settings save/load will be added here in a later step.
 'use strict';
 
-const { contextBridge } = require('electron');
+const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('streetball', {
   isDesktop: true,
@@ -10,4 +9,9 @@ contextBridge.exposeInMainWorld('streetball', {
     electron: process.versions.electron,
     chrome: process.versions.chrome,
   },
+  settings: {
+    load: () => ipcRenderer.invoke('settings:load'),
+    save: (settings) => ipcRenderer.invoke('settings:save', settings),
+  },
+  setFullscreen: (on) => ipcRenderer.invoke('window:fullscreen', Boolean(on)),
 });

@@ -1,63 +1,96 @@
-// Step 1: empty 3D scene (dusk sky colour, ground plane, placeholder ball) to prove the pipeline works.
-import * as THREE from './three.js';
+// Step 2: dusk court with floodlights, shadows, camera views, Low/High quality and FPS readout.
+import * as THREE from 'three';
+import { buildEnvironment } from './environment.js';
+import { makeCameraRig } from './camera.js';
+import { applyQuality } from './quality.js';
+import { makeFpsMeter } from './fps.js';
+import { loadSettings, saveSettings } from './settings.js';
+import { makeBallTexture } from './textures.js';
+import { COURT } from './courtDims.js';
 
 const canvas = document.getElementById('game');
 const info = document.getElementById('info');
+const qualityBtn = document.getElementById('qualityBtn');
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.setSize(window.innerWidth, window.innerHeight, false);
+const settings = await loadSettings();
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x1a1f3a);
-scene.fog = new THREE.Fog(0x1a1f3a, 30, 90);
+const env = buildEnvironment(scene);
 
-const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 200);
-camera.position.set(0, 6, 14);
-camera.lookAt(0, 1, 0);
-
-scene.add(new THREE.HemisphereLight(0x8899ff, 0x332211, 0.6));
-const sun = new THREE.DirectionalLight(0xffc89a, 1.6);
-sun.position.set(-8, 12, 6);
-scene.add(sun);
-
-const ground = new THREE.Mesh(
-  new THREE.PlaneGeometry(60, 60),
-  new THREE.MeshStandardMaterial({ color: 0x2b2d33, roughness: 0.95 })
-);
-ground.rotation.x = -Math.PI / 2;
-scene.add(ground);
-
-const grid = new THREE.GridHelper(30, 30, 0x555a66, 0x3a3e48);
-grid.position.y = 0.01;
-scene.add(grid);
-
+// placeholder ball resting near the free-throw line (real ball physics in step 3)
 const ball = new THREE.Mesh(
-  new THREE.SphereGeometry(0.48, 32, 16), // oversized placeholder so it's easy to see
-  new THREE.MeshStandardMaterial({ color: 0xd9692b, roughness: 0.7 })
+  new THREE.SphereGeometry(0.12, 48, 24),
+  new THREE.MeshStandardMaterial({ map: makeBallTexture(), roughness: 0.75 })
 );
-ball.position.set(0, 1, 0);
+ball.castShadow = true;
+ball.position.set(0.6, 0.12 + 0.01, COURT.baselineZ + COURT.keyLength + 0.4);
+ball.rotation.set(0.4, 0.8, 0.2);
 scene.add(ball);
 
-const env = window.streetball?.isDesktop
-  ? `Electron ${window.streetball.versions.electron}`
-  : 'Browser';
-info.textContent = `${env} · Three.js r${THREE.REVISION} · empty scene`;
+const rig = makeCameraRig(renderer);
+const fps = makeFpsMeter(document.getElementById('fps'));
 
-function onResize() {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight, false);
+function setQuality(q) {
+  settings.quality = q === 'low' ? 'low' : 'high';
+  applyQuality(settings.quality, { renderer, scene, shadowLights: env.shadowLights });
+  qualityBtn.textContent = `Quality: ${settings.quality === 'high' ? 'High' : 'Low'}`;
+  updateInfo();
+  saveSettings(settings);
 }
-window.addEventListener('resize', onResize);
+
+function updateInfo() {
+  const where = window.streetball?.isDesktop ? `Electron ${window.streetball.versions.electron}` : 'Browser';
+  info.textContent = `${where} · Three.js r${THREE.REVISION} · view: ${rig.viewName}`;
+}
+
+async function toggleFullscreen() {
+  settings.fullscreen = !settings.fullscreen;
+  if (window.streetball?.setFullscreen) {
+    await window.streetball.setFullscreen(settings.fullscreen);
+  } else if (settings.fullscreen) {
+    await document.documentElement.requestFullscreen?.().catch(() => {});
+  } else if (document.fullscreenElement) {
+    await document.exitFullscreen().catch(() => {});
+  }
+  saveSettings(settings);
+}
+
+qualityBtn.addEventListener('click', () => setQuality(settings.quality === 'high' ? 'low' : 'high'));
+window.addEventListener('keydown', (e) => {
+  if (e.repeat) return;
+  if (e.code === 'KeyQ') setQuality(settings.quality === 'high' ? 'low' : 'high');
+  if (e.code === 'KeyC') {
+    rig.nextView();
+    updateInfo();
+  }
+  if (e.code === 'KeyF') toggleFullscreen();
+});
+window.addEventListener('resize', () => {
+  rig.resize();
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+});
+
+setQuality(settings.quality);
+
+// small hooks for automated screenshots and debugging (no game logic depends on them)
+window.__streetball = {
+  setQuality,
+  setView: (i) => {
+    rig.setView(i);
+    updateInfo();
+  },
+  stats: () => ({ fps: fps.fps, worstMs: fps.worstMs, quality: settings.quality, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }),
+};
 
 const timer = new THREE.Timer();
 renderer.setAnimationLoop((timestamp) => {
   timer.update(timestamp);
-  const t = timer.getElapsed();
-  ball.position.y = 0.48 + Math.abs(Math.sin(t * 3)) * 1.2;
-  ball.rotation.x = t * 2;
-  renderer.render(scene, camera);
+  rig.update();
+  renderer.render(scene, rig.camera);
+  fps.tick();
 });
