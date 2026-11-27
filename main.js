@@ -1,0 +1,125 @@
+// Electron main process: one window, local files only, camera is the only permission allowed.
+'use strict';
+
+const { app, BrowserWindow, protocol, session } = require('electron');
+const path = require('path');
+const fs = require('fs/promises');
+const { resolveAppPath, APP_HOST } = require('./app-path');
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json',
+  '.wasm': 'application/wasm',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.task': 'application/octet-stream',
+};
+
+const APP_ORIGIN = `app://${APP_HOST}`;
+
+// Serve the game from a custom secure scheme instead of file://, so ES modules,
+// fetch() and (later) WebAssembly behave the same as in Chrome.
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } },
+]);
+
+function createWindow() {
+  const win = new BrowserWindow({
+    width: 1280,
+    height: 720,
+    minWidth: 800,
+    minHeight: 450,
+    backgroundColor: '#0b0d14',
+    title: 'Streetball Moonshot',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+    },
+  });
+
+  // No navigation away from the app, no pop-up windows.
+  win.webContents.on('will-navigate', (event, url) => {
+    if (!url.startsWith(APP_ORIGIN + '/')) event.preventDefault();
+  });
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+
+  // Dev-only smoke test: `$env:STREETBALL_SMOKE=1; npm start` loads the page, prints page errors,
+  // saves a screenshot to smoke.png in the project folder, then quits.
+  if (process.env.STREETBALL_SMOKE) {
+    win.webContents.on('console-message', (e) => {
+      if (e.level === 'error' || e.level === 'warning') console.log(`[page ${e.level}] ${e.message}`);
+    });
+    win.webContents.on('did-fail-load', (_e, code, desc, url) => console.log(`[smoke] load failed ${code} ${desc} ${url}`));
+    win.webContents.once('did-finish-load', () => {
+      setTimeout(async () => {
+        const img = await win.webContents.capturePage();
+        await fs.writeFile(path.join(__dirname, 'smoke.png'), img.toPNG());
+        const text = await win.webContents.executeJavaScript('document.getElementById("info").textContent');
+        console.log(`[smoke] loaded OK; HUD says: ${text}`);
+        app.quit();
+      }, 2000);
+    });
+  }
+
+  win.loadURL(`${APP_ORIGIN}/index.html`);
+}
+
+app.whenReady().then(() => {
+  // Read files straight from disk (not via file:// requests, which the request filter below blocks).
+  protocol.handle('app', async (request) => {
+    const filePath = resolveAppPath(request.url, __dirname);
+    if (!filePath) return new Response('Not found', { status: 404 });
+    try {
+      const body = await fs.readFile(filePath);
+      const type = MIME[path.extname(filePath).toLowerCase()] || 'application/octet-stream';
+      return new Response(body, { status: 200, headers: { 'content-type': type } });
+    } catch {
+      return new Response('Not found', { status: 404 });
+    }
+  });
+
+  // Allow only camera ("media") and only for the app's own pages. Everything else is denied.
+  const ses = session.defaultSession;
+  const isOwnPage = (url) => typeof url === 'string' && url.startsWith(APP_ORIGIN + '/');
+  ses.setPermissionRequestHandler((webContents, permission, callback, details) => {
+    const okMedia =
+      permission === 'media' &&
+      isOwnPage(details.requestingUrl) &&
+      (!details.mediaTypes || details.mediaTypes.every((t) => t === 'video'));
+    callback(okMedia);
+  });
+  ses.setPermissionCheckHandler((webContents, permission, requestingOrigin) => {
+    return permission === 'media' && requestingOrigin === APP_ORIGIN;
+  });
+
+  // Block any request that is not to the app itself (no remote content).
+  ses.webRequest.onBeforeRequest((details, callback) => {
+    const u = details.url;
+    const allowed = u.startsWith(APP_ORIGIN + '/') || u.startsWith('devtools://') || u.startsWith('data:') || u.startsWith('blob:');
+    callback({ cancel: !allowed });
+  });
+
+  createWindow();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});
+
+// Never hand URLs to the OS browser from inside the game.
+app.on('web-contents-created', (_e, contents) => {
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+});

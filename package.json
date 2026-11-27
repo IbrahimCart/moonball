@@ -1,0 +1,24 @@
+{
+  "name": "streetball-moonshot",
+  "productName": "Streetball Moonshot",
+  "version": "0.1.0",
+  "description": "1v1 half-court streetball game with optional hand-gesture controls (TCSS 490 Artifact 5).",
+  "main": "main.js",
+  "type": "commonjs",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "serve": "py -m http.server 8000",
+    "test": "node --test tests/",
+    "dist": "electron-builder --win"
+  },
+  "author": "Ibrahim",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  }
+}
