@@ -26,6 +26,16 @@ test('left stick moves: up is forward, right is right, partial tilt is slower', 
   assert.ok(r2.right > 0.4 && r2.right < 0.6);
 });
 
+test('left stick keeps its exact angle (full 360°, not 8 directions)', () => {
+  for (let deg = 0; deg < 360; deg += 7) {
+    const r = (deg * Math.PI) / 180;
+    const s = readPad(pad({ axes: [Math.sin(r) * 0.8, -Math.cos(r) * 0.8, 0, 0] }));
+    let got = (Math.atan2(s.right, s.forward) * 180) / Math.PI;
+    if (got < 0) got += 360;
+    assert.ok(Math.abs(got - deg) < 1e-6, `${deg}° came out as ${got}°`);
+  }
+});
+
 test('RT sprints, X holds the shot', () => {
   const r = readPad(pad({ down: [BUTTON.RT, BUTTON.X] }));
   assert.equal(r.sprint, true);
