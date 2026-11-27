@@ -18,7 +18,10 @@ This replaces the brief's dusk-city look:
 - A **crowd surrounds the court**.
 - Players and crowd wear **astronaut suits**, and each character looks noticeably different (suit colours, patches, helmet visors, body size).
 - The crowd **cheers or boos** depending on game events (made baskets, misses, steals, blocks, the winner).
-- All of it stays code-made (no downloaded models or textures). Open question: Moon gravity for the ball?
+- **Gravity:** normal Earth gravity for gameplay (ball and players). **Low gravity only for the crowd** (floaty cheering jumps).
+- **Game modes: 3v3 and 2v2** (replaces the brief's 1v1). Teammates and opponents are AI-controlled.
+- **Main menu:** choose the mode, then pick your teammates and your opponents from a roster of distinct astronaut characters.
+- All of it stays code-made (no downloaded models or textures).
 
 ## Stack
 - Electron 45.5.0, electron-builder 26.18.0, Three.js 0.187.0 (all pinned exactly). Node 26 LTS.
