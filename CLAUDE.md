@@ -20,7 +20,15 @@ This replaces the brief's dusk-city look:
 - The crowd **cheers or boos** depending on game events (made baskets, misses, steals, blocks, the winner).
 - **Gravity:** normal Earth gravity for gameplay (ball and players). **Low gravity only for the crowd** (floaty cheering jumps).
 - **Game modes: 3v3 and 2v2** (replaces the brief's 1v1). Teammates and opponents are AI-controlled.
-- **Control:** you are **locked to one player** all game (no control switching). Dedicated buttons give orders to specific AI teammates (for example pass to me, shoot, set a screen, cut to the basket).
+- **Control:** you are **locked to one player** all game (no control switching). Dedicated buttons give orders to specific AI teammates. Approved layout (Teammate 1/2 labelled above their heads; 2v2 has only Teammate 1):
+
+  | Key | You have the ball | A teammate has the ball | Defense |
+  |---|---|---|---|
+  | 1 / 2 | Pass to Teammate 1 / 2 | That teammate passes to you | That teammate double-teams the ball |
+  | R then 1/2 | That teammate sets a screen for you | That teammate shoots | — |
+  | T then 1/2 | That teammate cuts to the basket | That teammate drives | That teammate switches who they guard |
+
+  Own controls: WASD move, Shift sprint, hold/release Space to shoot with timing meter, a steal/block key. Each order shows a speech bubble over the teammate. Teammates still play on their own without orders. Quality (Q) and fullscreen (F) move to the pause/settings menu; F11 = fullscreen.
 - **Main menu:** choose the mode, then pick your teammates and your opponents from a roster of distinct astronaut characters.
 - All of it stays code-made (no downloaded models or textures).
 
