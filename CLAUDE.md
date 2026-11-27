@@ -20,6 +20,7 @@ This replaces the brief's dusk-city look:
 - The crowd **cheers or boos** depending on game events (made baskets, misses, steals, blocks, the winner).
 - **Gravity:** normal Earth gravity for gameplay (ball and players). **Low gravity only for the crowd** (floaty cheering jumps).
 - **Game modes: 3v3 and 2v2** (replaces the brief's 1v1). Teammates and opponents are AI-controlled.
+- **Control:** you are **locked to one player** all game (no control switching). Dedicated buttons give orders to specific AI teammates (for example pass to me, shoot, set a screen, cut to the basket).
 - **Main menu:** choose the mode, then pick your teammates and your opponents from a roster of distinct astronaut characters.
 - All of it stays code-made (no downloaded models or textures).
 
