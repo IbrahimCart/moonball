@@ -89,7 +89,8 @@ function createWindow(settings) {
       setTimeout(async () => {
         if (process.env.STREETBALL_SMOKE_JS) {
           await win.webContents.executeJavaScript(process.env.STREETBALL_SMOKE_JS);
-          await new Promise((r) => setTimeout(r, 3000));
+          const wait = Number(process.env.STREETBALL_SMOKE_WAIT) || 3000;
+          await new Promise((r) => setTimeout(r, wait));
         }
         const img = await win.webContents.capturePage();
         const out = (process.env.STREETBALL_SMOKE_OUT || 'smoke').replace(/[^\w-]/g, '');

@@ -36,6 +36,8 @@ This replaces the brief's dusk-city look:
 - Electron 45.5.0, electron-builder 26.18.0, Three.js 0.187.0 (all pinned exactly). Node 26 LTS.
 - Plain JS ES modules in `src/`. `import ... from 'three'` and `'three/addons/...'` resolve through the import map in `index.html` to `node_modules` (no CDN). **If you edit the import map, recompute its SHA-256 and update the hash in the CSP**, or the page won't load.
 - All textures are made in code (`src/textures.js`). Court layout constants live in `src/courtDims.js`.
+- Pure game logic (no DOM, no Three.js) goes in `src/sim/` and gets Node tests in `tests/*.test.mjs`. `src/package.json` sets `"type": "module"` so Node can import `src/`.
+- Scripted Electron gameplay checks live in `tests/smoke/*.js`: `$env:STREETBALL_SMOKE=1; $env:STREETBALL_SMOKE_JS = Get-Content tests\smoke\<file>.js -Raw; npm start`. They drive `window.__streetball.input`.
 - Smoke test for Electron: `$env:STREETBALL_SMOKE=1; npm start` (optional `STREETBALL_SMOKE_JS`, `STREETBALL_SMOKE_OUT`). It writes a PNG into the project and quits.
 - Dev runs keep Electron data in `.userdata/` (gitignored). The packaged app uses the normal userData folder.
 - Electron serves the app over a custom `app://game/` scheme (`main.js`, path check in `app-path.js`). `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, only the camera permission allowed, and only for `app://game`. All non-app requests are blocked.

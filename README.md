@@ -3,12 +3,14 @@
 A 3D 1v1 half-court streetball game for Windows, with optional webcam hand-gesture controls.
 TCSS 490 Artifact 5 ("The Moonshot").
 
-> Status: **step 2 of 8**. The dusk court, hoop, fence, floodlights and city are built, and you can look around. There is no player or gameplay yet.
+> Status: **step 3 of 8**. You control one astronaut: move, dribble, shoot with a timing meter, rebound, and score 2s and 3s. No defender or teams yet.
 
-## Current controls (step 2)
+## Current controls (step 3)
 
-- Drag with the mouse to look around, and use the scroll wheel to zoom.
-- **C**: next camera view · **Q** or the button: Low/High quality · **F**: fullscreen
+- **WASD**: move (relative to the camera) · **Shift**: sprint
+- **Hold Space** to rise into your shot, and **release when the meter is in the green**. Releasing early falls short, releasing late goes long. Shooting right after a sprint is less accurate.
+- Walk over a loose ball to pick it up.
+- **C**: camera (Follow, then 4 fixed views you can drag around) · **Q** or the button: Low/High quality · **F**: fullscreen
 
 Low quality turns off shadows and renders at 1x pixel ratio. The FPS readout is at the top right.
 

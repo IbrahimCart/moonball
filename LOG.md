@@ -47,6 +47,29 @@ An honest log of how this project was built with Claude Code (Claude desktop app
 
 **Not tested / known weak spots:** fullscreen toggle (F) not tried; the nearest buildings read as plain black boxes and hide most of the sunset (to improve in step 5); High vs Low shadows look only slightly different from the default camera.
 
+## 2026-11-26: Design changes (no code)
+
+Before step 3, I changed the plan, and it's recorded in `CLAUDE.md`: the court moves to the **Moon**, with a crowd of varied **astronauts** that cheer or boo (low gravity for the crowd only, normal gravity in the game). The game has **3v3 and 2v2** modes instead of 1v1, and a **main menu** to pick teammates and opponents. **I'm locked to one player** and give orders to AI teammates with keys (1/2, R+1/2, T+1/2). Workflow: every change goes on its own branch, and I merge it into `main` after I test it. I merged step 2 into `main` after trying it.
+
+## 2026-11-26: Player, ball and shooting (brief step 3, branch `step-3-player-ball`)
+
+**Prompt:** "merge it" (then continue with step 3).
+
+**What happened:**
+- Game logic that needs no browser lives in `src/sim/` (with `src/package.json` marking `src/` as ES modules so Node tests can import it):
+  - `ballPhysics.js`: Earth gravity, 480 Hz sub-steps, ground bounces with friction, collisions with the rim (as a torus), backboard, hoop pole and fence, a net that slows the ball, and basket detection (ball centre passes down through the rim, counted once).
+  - `shooting.js`: timing meter (fills in 0.8 s, green zone at 0.82 ± 0.06), early = short and late = long, sideways spread, a sprinting penalty, launch velocity from projectile maths, and 2/3-point rules including the corners.
+- Code-made astronaut (`astronaut.js`): helmet with gold visor, backpack with jersey number, shoulder and knee pads, boots and chest LEDs, with a simple joint rig and a run cycle, dribble arm and shooting pose. Colours, visor, height, build and number can change per character (for the roster and crowd later).
+- `player.js`: camera-relative WASD, sprint, dribbling bounce, hold-to-charge jump shot, auto pickup of loose balls. `camera.js`: new follow camera (default). `hud.js`: score, FG count, shot meter next to the player, "Perfect release / Early / Late / Swish! +3" messages.
+- **Tuning with a simulation:** I wrote a scratch script that fired 300 shots per cell. At first late releases went in 90% of the time (the backboard saved them) and early ones almost never. I scaled early and late errors differently, and now the edges of the white zone make about 35–55% from mid-range, worse from three.
+- **Bugs found from screenshots and fixed:** the rig's left and right were swapped (it dribbled with the wrong hand), the jersey number was on the front of the backpack, and the suit looked like a stick figure (made it bulkier, added a pelvis).
+
+**Tested (seen myself):**
+- `npm test`: 18/18 pass (12 new physics/shooting tests, including "perfect releases go in from 7 spots × 3 random seeds" and "very early/late releases miss").
+- Scripted Electron runs: a perfect shot from the top of the key went in for 3 points, the rebound was picked up, and a very early shot missed. Screenshots showed the ball in flight, the shot meter while charging, and the follow camera. High quality: 248–250 fps on this PC with the player in the scene (297 draw calls).
+
+**Not tested:** how it **feels** with a real keyboard (only scripted input so far), Low quality with the player, the front of the astronaut close up, and the steal/block key (it needs a defender, step 4).
+
 ## Credits
 
 - Hand-tracking code (`src/hands.js`, `src/gestures.js`) will be adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`, branch `feature/level1-camera-audio`) in step 6.

@@ -1,4 +1,4 @@
-// Step 2: dusk court with floodlights, shadows, camera views, Low/High quality and FPS readout.
+// Step 3: one astronaut player, dribbling, charge-and-release shooting, ball physics and scoring.
 import * as THREE from 'three';
 import { buildEnvironment } from './environment.js';
 import { makeCameraRig } from './camera.js';
@@ -6,7 +6,10 @@ import { applyQuality } from './quality.js';
 import { makeFpsMeter } from './fps.js';
 import { loadSettings, saveSettings } from './settings.js';
 import { makeBallTexture } from './textures.js';
-import { COURT } from './courtDims.js';
+import { makeKeyboard } from './input.js';
+import { makePlayer } from './player.js';
+import { makeHud } from './hud.js';
+import { createBall, stepBall, isResting, BALL_RADIUS } from './sim/ballPhysics.js';
 
 const canvas = document.getElementById('game');
 const info = document.getElementById('info');
@@ -17,80 +20,150 @@ const settings = await loadSettings();
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0;
 
 const scene = new THREE.Scene();
 const env = buildEnvironment(scene);
-
-// placeholder ball resting near the free-throw line (real ball physics in step 3)
-const ball = new THREE.Mesh(
-  new THREE.SphereGeometry(0.12, 48, 24),
-  new THREE.MeshStandardMaterial({ map: makeBallTexture(), roughness: 0.75 })
-);
-ball.castShadow = true;
-ball.position.set(0.6, 0.12 + 0.01, COURT.baselineZ + COURT.keyLength + 0.4);
-ball.rotation.set(0.4, 0.8, 0.2);
-scene.add(ball);
-
 const rig = makeCameraRig(renderer);
 const fps = makeFpsMeter(document.getElementById('fps'));
+const hud = makeHud();
+const keys = makeKeyboard();
 
+// ----- ball -----
+const ball = createBall(0, 1, 2);
+const ballMesh = new THREE.Mesh(
+  new THREE.SphereGeometry(BALL_RADIUS, 48, 24),
+  new THREE.MeshStandardMaterial({ map: makeBallTexture(), roughness: 0.75 })
+);
+ballMesh.castShadow = true;
+scene.add(ballMesh);
+
+// ----- player -----
+const player = makePlayer(scene, { suit: 0xf1f0ea, accent: 0xd4521c, visor: 0xd8a640, number: 7 }, { shooting: 0.55 });
+player.placeAt(0, 2.5);
+
+// ----- score -----
+const stats = { points: 0, made: 0, attempts: 0 };
+let pendingShot = null; // shot in the air that has not scored yet
+let looseTime = 0;
+hud.setScore(0, 0, 0);
+
+function onEvents(events) {
+  for (const e of events) {
+    if (e.type === 'shot') {
+      stats.attempts++;
+      pendingShot = e.shot;
+      const g = e.shot.grade;
+      if (g === 'perfect') hud.flash('Perfect release', 'good');
+      else if (g === 'early') hud.flash('Early', 'bad');
+      else if (g === 'late') hud.flash('Late', 'bad');
+      hud.setScore(stats.points, stats.made, stats.attempts);
+    } else if (e.type === 'score' && pendingShot) {
+      stats.made++;
+      stats.points += pendingShot.points;
+      hud.flash(`${e.swish ? 'Swish! ' : ''}+${pendingShot.points}`, 'good');
+      hud.setScore(stats.points, stats.made, stats.attempts);
+      pendingShot = null;
+    } else if (e.type === 'pickup') {
+      pendingShot = null;
+    }
+  }
+}
+
+// ----- quality / fullscreen / views -----
 function setQuality(q) {
   settings.quality = q === 'low' ? 'low' : 'high';
   applyQuality(settings.quality, { renderer, scene, shadowLights: env.shadowLights });
   qualityBtn.textContent = `Quality: ${settings.quality === 'high' ? 'High' : 'Low'}`;
+  qualityBtn.blur();
   updateInfo();
   saveSettings(settings);
 }
-
 function updateInfo() {
   const where = window.streetball?.isDesktop ? `Electron ${window.streetball.versions.electron}` : 'Browser';
-  info.textContent = `${where} · Three.js r${THREE.REVISION} · view: ${rig.viewName}`;
+  info.textContent = `${where} · Three.js r${THREE.REVISION} · camera: ${rig.viewName}`;
 }
-
 async function toggleFullscreen() {
   settings.fullscreen = !settings.fullscreen;
-  if (window.streetball?.setFullscreen) {
-    await window.streetball.setFullscreen(settings.fullscreen);
-  } else if (settings.fullscreen) {
-    await document.documentElement.requestFullscreen?.().catch(() => {});
-  } else if (document.fullscreenElement) {
-    await document.exitFullscreen().catch(() => {});
-  }
+  if (window.streetball?.setFullscreen) await window.streetball.setFullscreen(settings.fullscreen);
+  else if (settings.fullscreen) await document.documentElement.requestFullscreen?.().catch(() => {});
+  else if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
   saveSettings(settings);
 }
-
 qualityBtn.addEventListener('click', () => setQuality(settings.quality === 'high' ? 'low' : 'high'));
-window.addEventListener('keydown', (e) => {
-  if (e.repeat) return;
-  if (e.code === 'KeyQ') setQuality(settings.quality === 'high' ? 'low' : 'high');
-  if (e.code === 'KeyC') {
-    rig.nextView();
-    updateInfo();
-  }
-  if (e.code === 'KeyF') toggleFullscreen();
-});
 window.addEventListener('resize', () => {
   rig.resize();
   renderer.setSize(window.innerWidth, window.innerHeight, false);
 });
-
 setQuality(settings.quality);
 
-// small hooks for automated screenshots and debugging (no game logic depends on them)
+// ----- debug hooks for automated screenshots (game logic does not depend on these) -----
+const scripted = { forward: 0, right: 0, sprint: false, shootDown: false, shootUp: false, active: false };
 window.__streetball = {
   setQuality,
   setView: (i) => {
     rig.setView(i);
     updateInfo();
   },
-  stats: () => ({ fps: fps.fps, worstMs: fps.worstMs, quality: settings.quality, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }),
+  stats: () => ({ fps: fps.fps, worstMs: fps.worstMs, quality: settings.quality, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, ...stats }),
+  input: scripted,
+  player,
+  ball,
 };
 
+// ----- main loop -----
 const timer = new THREE.Timer();
+const anchor = new THREE.Vector3();
 renderer.setAnimationLoop((timestamp) => {
   timer.update(timestamp);
-  rig.update();
+  const dt = Math.min(timer.getDelta(), 1 / 30); // avoid huge steps after a stall
+
+  if (keys.wasPressed('KeyQ')) setQuality(settings.quality === 'high' ? 'low' : 'high');
+  if (keys.wasPressed('KeyF')) toggleFullscreen();
+  if (keys.wasPressed('KeyC')) {
+    rig.nextView();
+    updateInfo();
+  }
+
+  const input = scripted.active
+    ? scripted
+    : {
+        forward: (keys.isDown('KeyW') ? 1 : 0) - (keys.isDown('KeyS') ? 1 : 0),
+        right: (keys.isDown('KeyD') ? 1 : 0) - (keys.isDown('KeyA') ? 1 : 0),
+        sprint: keys.isDown('ShiftLeft') || keys.isDown('ShiftRight'),
+        shootDown: keys.wasPressed('Space'),
+        shootUp: keys.wasReleased('Space'),
+      };
+
+  const events = [];
+  player.update(dt, input, rig.yaw(), ball, events);
+  if (!player.hasBall) {
+    stepBall(ball, dt, events);
+    // if the ball ends up stuck somewhere, give it back after a while
+    looseTime = isResting(ball) ? looseTime + dt : 0;
+    if (looseTime > 6) {
+      looseTime = 0;
+      ball.p = { x: player.pos.x, y: 1, z: player.pos.z };
+      ball.v = { x: 0, y: 0, z: 0 };
+    }
+  }
+  onEvents(events);
+
+  // spin the ball mesh with its motion
+  ballMesh.position.set(ball.p.x, ball.p.y, ball.p.z);
+  const sp = Math.hypot(ball.v.x, ball.v.z);
+  if (sp > 0.01) {
+    const axis = new THREE.Vector3(ball.v.z, 0, -ball.v.x).normalize();
+    ballMesh.rotateOnWorldAxis(axis, (sp * dt) / BALL_RADIUS);
+  }
+
+  rig.update(dt, player.pos, ball.p);
+  anchor.set(player.pos.x, 1.6, player.pos.z);
+  hud.setMeter(player.meter(), anchor, rig.camera);
+  hud.update(dt);
+
   renderer.render(scene, rig.camera);
   fps.tick();
+  keys.endFrame();
 });
+
+updateInfo();
