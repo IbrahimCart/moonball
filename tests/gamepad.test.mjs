@@ -53,18 +53,26 @@ test('LB and RB fire a move once per press, not every frame', () => {
   assert.equal(d.crossover, false);
 });
 
-test('right stick flick: sideways = crossover, down = behind the back, once per flick', () => {
-  let s = readPad(pad({ axes: [0, 0, 0.95, 0.1] }), null);
-  assert.equal(s.crossover, true);
-  s = readPad(pad({ axes: [0, 0, 0.95, 0.1] }), s);
-  assert.equal(s.crossover, false, 'holding the stick does not repeat');
+test('right stick flick reports its direction once per flick', () => {
+  let s = readPad(pad({ axes: [0, 0, 0.95, 0] }), null);
+  assert.ok(s.flick && Math.abs(s.flick.right - 1) < 1e-9 && Math.abs(s.flick.forward) < 1e-9);
+  s = readPad(pad({ axes: [0, 0, 0.95, 0] }), s);
+  assert.equal(s.flick, null, 'holding the stick does not repeat');
   s = readPad(pad({ axes: [0, 0, 0.1, 0] }), s); // back to the middle
-  s = readPad(pad({ axes: [0, 0, 0.1, 0.95] }), s);
-  assert.equal(s.behindBack, true);
-  assert.equal(s.crossover, false);
+  s = readPad(pad({ axes: [0, 0, 0, 0.95] }), s);
+  assert.ok(Math.abs(s.flick.forward + 1) < 1e-9, 'down = backward');
   s = readPad(pad(), s);
-  s = readPad(pad({ axes: [0, 0, -0.9, 0] }), s);
-  assert.equal(s.crossover, true, 'left flick works too');
+  s = readPad(pad({ axes: [0, 0, -0.6, -0.6] }), s);
+  assert.ok(s.flick.right < 0 && s.flick.forward > 0, 'diagonals keep their angle');
+});
+
+test('A, B, Menu and D-pad fire once per press', () => {
+  const a = readPad(pad({ down: [BUTTON.A, BUTTON.MENU, BUTTON.DOWN] }));
+  assert.equal(a.pass, true);
+  assert.equal(a.menu, true);
+  assert.equal(a.down, true);
+  const b = readPad(pad({ down: [BUTTON.A, BUTTON.MENU, BUTTON.DOWN] }), a);
+  assert.equal(b.pass || b.menu || b.down, false);
 });
 
 test('View button changes the camera once per press', () => {

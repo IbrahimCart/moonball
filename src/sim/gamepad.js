@@ -4,9 +4,12 @@
 //   Left stick ........ move (how far you push = how fast you jog)
 //   RT ................ sprint
 //   X (hold/release) .. shoot
-//   LB, or flick the right stick left/right ... crossover
-//   RB, or flick the right stick down ......... behind the back
-//   View (the two-squares button) ............ camera
+//   Right stick flick . dribble move, chosen by flick direction and ball hand (moves.js classifyFlick)
+//   LB ................ crossover · RB ... behind the back
+//   A ................. ball machine pass (Freestyle) / select in menus
+//   Menu (three lines)  pause / main menu
+//   View (two squares)  camera
+//   D-pad up/down ..... menu navigation
 
 export const BUTTON = {
   A: 0,
@@ -59,18 +62,22 @@ export function readPad(pad, prev = null) {
     lb: pressed(pad, BUTTON.LB),
     rb: pressed(pad, BUTTON.RB),
     view: pressed(pad, BUTTON.VIEW),
+    a: pressed(pad, BUTTON.A),
+    b: pressed(pad, BUTTON.B),
+    menu: pressed(pad, BUTTON.MENU),
+    up: pressed(pad, BUTTON.UP) || ls.y < -0.6,
+    down: pressed(pad, BUTTON.DOWN) || ls.y > 0.6,
   };
   const was = prev?.held ?? {};
   const edge = (k) => held[k] && !was[k];
 
-  // right-stick flicks: one move per flick, the stick has to come back to the middle first
+  // right-stick flicks: one per flick (the stick has to come back to the middle first). The flick
+  // keeps its direction (camera-relative, like the left stick) so the player can pick the move.
   let flickArmed = prev ? prev.flickArmed : true;
-  let flickCross = false;
-  let flickBtb = false;
+  let flick = null;
   const rm = Math.hypot(rx, ry);
   if (flickArmed && rm > FLICK_ON) {
-    if (ry > Math.abs(rx)) flickBtb = true; // pulled down/back
-    else if (Math.abs(rx) >= Math.abs(ry)) flickCross = true; // left or right
+    flick = { right: rx / rm, forward: -ry / rm };
     flickArmed = false;
   } else if (!flickArmed && rm < FLICK_RESET) {
     flickArmed = true;
@@ -81,9 +88,15 @@ export function readPad(pad, prev = null) {
     right: ls.x,
     sprint: pressed(pad, BUTTON.RT),
     shoot: held.shoot,
-    crossover: edge('lb') || flickCross,
-    behindBack: edge('rb') || flickBtb,
+    crossover: edge('lb'),
+    behindBack: edge('rb'),
+    flick,
     camera: edge('view'),
+    pass: edge('a'),
+    back: edge('b'),
+    menu: edge('menu'),
+    up: edge('up'),
+    down: edge('down'),
     flickArmed,
     held,
   };

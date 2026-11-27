@@ -22,7 +22,17 @@
   <div id="score"></div>
   <div id="meter"><div class="good"></div><div class="zone"></div><div class="fill"></div></div>
   <div id="toast"></div>
-  <div id="help">WASD move · Shift sprint · hold Space to shoot, release in the green · C crossover · B behind the back · V camera · Q quality · F fullscreen</div>
+  <div id="help">WASD move · Shift sprint · hold Space to shoot · arrow keys = right-stick moves · C crossover · B behind the back · E ball machine · Esc menu · V camera · Q quality · F fullscreen</div>
+  <div id="menu" class="on">
+    <div class="panel">
+      <h1>Streetball <span>Moonshot</span></h1>
+      <p class="sub">Choose a mode</p>
+      <button type="button" data-mode="freestyle"><b>Freestyle</b><small>Dribble and shoot around. Ball machine passes you the ball.</small></button>
+      <button type="button" data-mode="2v2" disabled><b>2v2</b><small>Coming in step 4</small></button>
+      <button type="button" data-mode="3v3" disabled><b>3v3</b><small>Coming in step 4</small></button>
+      <p class="keys">Arrow keys / D-pad to choose · Enter / A to start · Esc / Menu button to come back here</p>
+    </div>
+  </div>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

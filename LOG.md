@@ -139,6 +139,39 @@ Before step 3, I changed the plan, and it's recorded in `CLAUDE.md`: the court m
 
 **Not tested:** how it looks **in motion** (I can only see still frames), how it feels with a keyboard or controller, and laptop speed with the extra maths.
 
+## 2026-11-27: Pushed to GitHub
+
+**Prompt:** "i want you to push to a private repo now"
+
+Claude created the **private** repo `IbrahimCart/streetball-moonshot` with the GitHub CLI login already on this PC and pushed `main` (steps 1–2) plus all step branches as a backup. Step 3 and later are not merged into `main` yet.
+
+## 2026-11-27: More moves, main menu, Freestyle and ball machine (branch `step-3e-moves-menu-machine`)
+
+**Prompt (my list):** add more moves with the right stick · main menu with 2v2, 3v3 and freestyle · ball machine in freestyle that passes when "A" is pressed (when the ball isn't in your hands), previous ball disappears · ball doesn't line up with the player's hands when dribbling while moving · speed boost when running out of a right-stick move in either direction · the move should match the flick direction and which hand has the ball.
+
+**What happened:**
+- **Four new moves** (keyframed like the others, in `src/sim/moves.js`): hesitation (rise up tall with a high hang dribble, then attack), in-and-out (fake the cross, push it back out), between the legs (split stance, low bounce through the middle) and spin (pull the ball round the hip and turn a full circle). There are now six.
+- **Direction-based moves:** a right-stick flick (or arrow key) is turned into the player's own frame and mirrored for the ball hand: forward = hesitation, toward the other hand = crossover, toward the ball hand = in-and-out, back-diagonals = behind the back / spin, straight back = between the legs. C/B and LB/RB still do crossover / behind the back directly.
+- **Speed boost:** if you keep moving as a move finishes, top speed goes up to +35% and acceleration rises, fading over about 0.9 s.
+- **Ball in the hand:** the dribble now follows the real position of the dribbling hand after the body is posed, so the ball touches the palm at the top of every bounce and lands slightly ahead when running. Moves blend from the starting palm into their path and back into the finishing palm.
+- **Main menu** (`src/menu.js`): Freestyle, 2v2 and 3v3 (the last two greyed out "coming in step 4"). Mouse, keyboard or controller. Esc / Menu button returns to it.
+- **Ball machine** (`src/ballMachine.js`, pass maths in `src/sim/pass.js`): a code-made machine by the baseline that turns to face you. A / E without the ball makes the old ball vanish and fires a pass from the tube that leads you if you're running. The catch range is a bit wider for these passes. The ball passes through the machine (it has no collision).
+
+**Tested (seen myself):**
+- `npm test`: **78/78** pass. New: all six moves start in the right hand, end in the right hand (same or other), bounce on the floor and blend in and out; between the legs passes low through the middle; flick-direction choice for both hands; passes arrive at chest height within 10 cm (checked with the real ball physics), lead a running receiver and stay under the rim; A/B/Menu/D-pad fire once per press.
+- **The first test run caught two problems:** in the spin, the ball passed too close to a leg as it changed hands, and between the legs it was too high in the middle. I reshaped both paths, and the tests then passed.
+- Electron, scripted:
+  - All six flick directions picked the intended move in the game.
+  - Screenshots of each move mid-move look right.
+  - Jogging, the ball stays within 9 cm of the palm near the top of each bounce.
+  - The machine pass was caught, and pressing again while holding the ball did nothing.
+  - Running out of a crossover peaked at 6.14 m/s vs 4.60 normal, with no boost when the stick was let go.
+  - The menu screenshot shows the three modes.
+  - Earlier checks still pass (facing, stick angles, fake controller, hand switches), and the perfect three went in.
+  - 250 fps.
+
+**Not tested:** a real controller, how the moves and boost feel at full speed, and choosing menu items with a real keyboard or controller (only screenshots and scripted starts).
+
 ## Credits
 
 - Hand-tracking code (`src/hands.js`, `src/gestures.js`) will be adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`, branch `feature/level1-camera-audio`) in step 6.

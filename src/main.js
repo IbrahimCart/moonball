@@ -1,5 +1,8 @@
-// Step 3: one astronaut player, dribbling, charge-and-release shooting, ball physics and scoring.
+// Main menu, then Freestyle: one astronaut, dribble moves, shooting, ball physics, scoring and a
+// ball machine that passes you the ball. (2v2 / 3v3 come in step 4.)
 import * as THREE from 'three';
+import { makeMenu } from './menu.js';
+import { makeBallMachine } from './ballMachine.js';
 import { buildEnvironment } from './environment.js';
 import { makeCameraRig } from './camera.js';
 import { applyQuality } from './quality.js';
@@ -42,6 +45,24 @@ scene.add(ballMesh);
 const player = makePlayer(scene, { suit: 0xf1f0ea, accent: 0xd4521c, visor: 0xd8a640, number: 7 }, { shooting: 0.55 });
 player.placeAt(0, 2.5);
 
+// ----- Freestyle ball machine (by the baseline, right of the key) -----
+const machine = makeBallMachine(scene, 2.6, -6.0);
+
+// ----- modes: the main menu first, then Freestyle -----
+let mode = null; // null = in the menu
+let wasShootHeld = false;
+const menu = makeMenu({ onStart: (m) => startMode(m) });
+function startMode(m) {
+  mode = m;
+  menu.close();
+  wasShootHeld = true; // a Space/A press that started the game must not also start a shot
+  if (m === 'freestyle') hud.flash('Freestyle: press A / E for a pass', 'info');
+}
+function openMenu() {
+  mode = null;
+  menu.open();
+}
+
 // ----- score -----
 const stats = { points: 0, made: 0, attempts: 0 };
 let pendingShot = null; // shot in the air that has not scored yet
@@ -75,7 +96,7 @@ function onEvents(events) {
 const helpEl = document.getElementById('help');
 const KEYBOARD_HELP = helpEl.textContent;
 const PAD_HELP =
-  'Left stick move · RT sprint · hold X to shoot, release in the green · LB or flick right stick sideways: crossover · RB or flick right stick down: behind the back · View: camera';
+  'Left stick move · RT sprint · hold X to shoot · flick right stick for moves · LB crossover · RB behind the back · A ball machine · Menu: main menu · View: camera';
 let padState = null;
 let activePad = null;
 const getPads = () => (navigator.getGamepads ? navigator.getGamepads() : []);
@@ -127,9 +148,15 @@ window.addEventListener('resize', () => {
 setQuality(settings.quality);
 
 // ----- debug hooks for automated screenshots (game logic does not depend on these) -----
-const scripted = { forward: 0, right: 0, sprint: false, shootDown: false, shootUp: false, crossover: false, behindBack: false, active: false };
+const scripted = { forward: 0, right: 0, sprint: false, shootDown: false, shootUp: false, crossover: false, behindBack: false, flick: null, pass: false, active: false };
 window.__streetball = {
   setQuality,
+  startMode, // e.g. startMode('freestyle'); scripted input also skips the menu
+  openMenu,
+  get mode() {
+    return mode;
+  },
+  machine,
   setView: (i) => {
     rig.setView(i);
     updateInfo();
@@ -144,7 +171,6 @@ window.__streetball = {
 // ----- main loop -----
 const timer = new THREE.Timer();
 const anchor = new THREE.Vector3();
-let wasShootHeld = false;
 renderer.setAnimationLoop((timestamp) => {
   timer.update(timestamp);
   const dt = Math.min(timer.getDelta(), 1 / 30); // avoid huge steps after a stall
@@ -160,22 +186,45 @@ renderer.setAnimationLoop((timestamp) => {
     updateInfo();
   }
 
+  // ----- menu -----
+  if (scripted.active && !mode) startMode('freestyle'); // automated checks skip the menu
+  const inMenu = !mode;
+  if (inMenu) menu.update(keys, pad);
+  else if (keys.wasPressed('Escape') || pad?.menu) openMenu();
+
   // keyboard and controller work together; shooting starts on the first press of either
   // and releases when neither is held
   const shootHeld = keys.isDown('Space') || Boolean(pad?.shoot);
   const clamp1 = (v) => Math.max(-1, Math.min(1, v));
+  // arrow keys act like right-stick flicks (camera-relative)
+  const arrow = (code, right, forward) => (keys.wasPressed(code) ? { right, forward } : null);
+  const keyFlick = arrow('ArrowUp', 0, 1) || arrow('ArrowDown', 0, -1) || arrow('ArrowLeft', -1, 0) || arrow('ArrowRight', 1, 0);
+  const idleInput = { forward: 0, right: 0, sprint: false, shootDown: false, shootUp: false };
   const input = scripted.active
     ? scripted
-    : {
-        forward: clamp1((keys.isDown('KeyW') ? 1 : 0) - (keys.isDown('KeyS') ? 1 : 0) + (pad?.forward ?? 0)),
-        right: clamp1((keys.isDown('KeyD') ? 1 : 0) - (keys.isDown('KeyA') ? 1 : 0) + (pad?.right ?? 0)),
-        sprint: keys.isDown('ShiftLeft') || keys.isDown('ShiftRight') || Boolean(pad?.sprint),
-        shootDown: shootHeld && !wasShootHeld,
-        shootUp: !shootHeld && wasShootHeld,
-        crossover: keys.wasPressed('KeyC') || Boolean(pad?.crossover),
-        behindBack: keys.wasPressed('KeyB') || Boolean(pad?.behindBack),
-      };
-  wasShootHeld = shootHeld;
+    : inMenu
+      ? idleInput
+      : {
+          forward: clamp1((keys.isDown('KeyW') ? 1 : 0) - (keys.isDown('KeyS') ? 1 : 0) + (pad?.forward ?? 0)),
+          right: clamp1((keys.isDown('KeyD') ? 1 : 0) - (keys.isDown('KeyA') ? 1 : 0) + (pad?.right ?? 0)),
+          sprint: keys.isDown('ShiftLeft') || keys.isDown('ShiftRight') || Boolean(pad?.sprint),
+          shootDown: shootHeld && !wasShootHeld,
+          shootUp: !shootHeld && wasShootHeld,
+          crossover: keys.wasPressed('KeyC') || Boolean(pad?.crossover),
+          behindBack: keys.wasPressed('KeyB') || Boolean(pad?.behindBack),
+          flick: pad?.flick || keyFlick,
+          pass: keys.wasPressed('KeyE') || Boolean(pad?.pass),
+        };
+  wasShootHeld = inMenu ? true : shootHeld;
+
+  // ----- Freestyle ball machine: A / E when you don't have the ball -----
+  if (mode === 'freestyle' && input.pass && !player.hasBall) {
+    machine.feed(ball, player); // the old ball vanishes; a new one is fired at you
+    player.catchRange = 1.15;
+    pendingShot = null;
+    looseTime = 0;
+  }
+  machine.update(dt, player.pos);
 
   const events = [];
   player.update(dt, input, rig.yaw(), ball, events);

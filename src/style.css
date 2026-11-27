@@ -122,6 +122,48 @@ html, body {
 #toast.bad { color: #ff8a7a; }
 #toast.info { color: #ffe08a; font-size: 22px; }
 
+/* ----- main menu ----- */
+#menu {
+  position: fixed;
+  inset: 0;
+  display: none;
+  place-items: center;
+  background: radial-gradient(ellipse at center, rgba(8, 10, 20, 0.55), rgba(4, 5, 10, 0.88));
+}
+#menu.on { display: grid; }
+#menu .panel {
+  width: min(440px, calc(100vw - 32px));
+  display: grid;
+  gap: 10px;
+}
+#menu h1 {
+  margin: 0;
+  font-size: 44px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  text-shadow: 0 3px 14px rgba(0, 0, 0, 0.8);
+}
+#menu h1 span { color: #ffb35c; }
+#menu .sub { margin: 0 0 8px; opacity: 0.7; letter-spacing: 0.15em; text-transform: uppercase; font-size: 12px; }
+#menu button {
+  display: grid;
+  gap: 3px;
+  text-align: left;
+  padding: 14px 18px;
+  color: #f4efe6;
+  background: rgba(20, 22, 32, 0.82);
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  cursor: pointer;
+  font: inherit;
+}
+#menu button b { font-size: 20px; font-weight: 800; }
+#menu button small { font-size: 12px; opacity: 0.7; }
+#menu button.sel, #menu button:hover:not(:disabled) { border-color: #ffb35c; background: rgba(48, 38, 26, 0.9); }
+#menu button:disabled { opacity: 0.45; cursor: default; }
+#menu .keys { margin: 6px 0 0; font-size: 11px; opacity: 0.55; }
+
 #help {
   position: fixed;
   bottom: 10px;

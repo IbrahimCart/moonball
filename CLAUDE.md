@@ -29,7 +29,8 @@ This replaces the brief's dusk-city look:
   | T then 1/2 | That teammate cuts to the basket | That teammate drives | That teammate switches who they guard |
 
   Own controls: WASD move, Shift sprint, hold/release Space to shoot with timing meter, a steal/block key. Each order shows a speech bubble over the teammate. Teammates still play on their own without orders. Quality (Q) and fullscreen (F) move to the pause/settings menu; F11 = fullscreen.
-- **Main menu:** choose the mode, then pick your teammates and your opponents from a roster of distinct astronaut characters.
+- **Main menu:** modes are **2v2, 3v3 and Freestyle**. For 2v2/3v3, pick your teammates and your opponents from a roster of distinct astronaut characters. Freestyle = just dribble and shoot around, with a **ball machine** that passes to you when you press A (E on keyboard) without the ball; the previous ball disappears. (Menu and Freestyle built 2026-11-27; 2v2/3v3 greyed out until step 4.)
+- **Right-stick dribble moves** are chosen by flick direction relative to the player and the ball hand (`classifyFlick` in `src/sim/moves.js`): forward = hesitation, toward the other hand = crossover, toward the ball hand = in-and-out, back on the other side = behind the back, back on the ball side = spin, straight back = between the legs. Running out of a move gives a speed boost. Arrow keys do the same on keyboard. Controller A, B, Menu and D-pad are used by menus and the ball machine; in games, A will also be pass (step 4).
 - All of it stays code-made (no downloaded models or textures).
 
 ## Stack

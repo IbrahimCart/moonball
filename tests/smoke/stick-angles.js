@@ -4,6 +4,7 @@
 (() => {
   const g = window.__streetball;
   g.input.active = false;
+  g.startMode('freestyle'); // skip the main menu
   g.setView(1); // fixed broadcast camera looking down the court (-z), so "up" = toward the hoop
   const axes = [0, 0, 0, 0];
   const fake = { id: 'fake', index: 0, connected: true, mapping: 'standard', get axes() { return axes.slice(); }, buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };

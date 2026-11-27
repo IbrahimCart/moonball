@@ -5,6 +5,7 @@
 (() => {
   const g = window.__streetball;
   g.input.active = false; // use the real keyboard/controller path
+  g.startMode('freestyle'); // skip the main menu
   g.player.placeAt(0, 2.5);
   const axes = [0, 0, 0, 0];
   const down = new Set();
