@@ -5,7 +5,9 @@
   const g = window.__streetball;
   const inp = g.input;
   inp.active = true;
-  g.player.placeAt(0, 1.5, Math.PI / 2); // facing +x, side-on to the broadcast camera
+  // default: facing +x, side-on to the broadcast camera; STREETBALL_MOVE_FACING=0 faces the camera
+  const facing = window.STREETBALL_MOVE_FACING ?? Math.PI / 2;
+  g.player.placeAt(0, 1.5, facing);
   g.setView(1);
   const key = window.STREETBALL_MOVE || 'crossover';
   const delay = Number(window.STREETBALL_MOVE_DELAY) || 2800;

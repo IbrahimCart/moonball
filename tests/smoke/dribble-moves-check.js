@@ -17,9 +17,9 @@
     requestAnimationFrame(() => requestAnimationFrame(() => (inp[key] = false)));
   };
   setTimeout(() => tap('crossover'), 200);
-  setTimeout(() => log.push(`after crossover hand=${g.player.hand}`), 800);
-  setTimeout(() => tap('behindBack'), 1000);
-  setTimeout(() => log.push(`after behind-back hand=${g.player.hand}`), 1700);
+  setTimeout(() => log.push(`after crossover hand=${g.player.hand}`), 1000);
+  setTimeout(() => tap('behindBack'), 1100);
+  setTimeout(() => log.push(`after behind-back hand=${g.player.hand}`), 1850);
   setTimeout(() => {
     clearInterval(watch);
     log.push(`hasBall=${g.player.hasBall} maxBallDist=${maxDist.toFixed(2)}m`);

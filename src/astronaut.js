@@ -197,57 +197,74 @@ const lerp = (a, b, t) => a + (b - a) * t;
 /**
  * Pose the rig. `state` fields:
  *  runPhase (radians, advances with distance), speed (0..1 of sprint),
- *  dribble (0..1 how much the right arm follows the ball), ballY (world y of ball when dribbling),
- *  shoot (0..1 shooting pose), jump (metres off the ground)
+ *  dribble (0..1 how much the dribbling arm follows the ball), hand (1 right, -1 left),
+ *  ballY (world y of ball when dribbling), shoot (0..1 shooting pose), jump (metres off the ground),
+ *  move (null, or the pose offsets from sim/moves.js movePose during a dribble move)
  */
 export function poseAstronaut(rig, s, dt) {
-  const k = 1 - Math.exp(-dt * 14); // smoothing
+  // `move` (from sim/moves.js movePose) drives a dribble move; it needs quicker joints
+  const mv = s.move;
+  const w = mv ? mv.weight : 0;
+  const k = 1 - Math.exp(-dt * (mv ? 30 : 14)); // smoothing
   const stride = Math.min(1, s.speed);
   const ph = s.runPhase;
+  const hand = s.hand ?? 1; // dribbling hand (during a move: the hand it started in), 1 right, -1 left
+  // `out` = +1 for limbs on the left (+x), -1 on the right (-x): z rotation * out swings a limb outward
+  const isFrom = (out) => (out < 0) === (hand > 0);
 
-  // legs
+  // ----- legs -----
+  const crouch = mv ? mv.crouch * w : 0;
   const legSwing = 0.75 * stride;
-  rig.legL.hip.rotation.x = lerp(rig.legL.hip.rotation.x, Math.sin(ph) * legSwing - s.shoot * 0.15, k);
-  rig.legR.hip.rotation.x = lerp(rig.legR.hip.rotation.x, -Math.sin(ph) * legSwing - s.shoot * 0.15, k);
-  rig.legL.knee.rotation.x = lerp(rig.legL.knee.rotation.x, Math.max(0, -Math.cos(ph)) * 1.1 * stride + s.shoot * 0.35, k);
-  rig.legR.knee.rotation.x = lerp(rig.legR.knee.rotation.x, Math.max(0, Math.cos(ph)) * 1.1 * stride + s.shoot * 0.35, k);
+  const poseLeg = (leg, out) => {
+    const sgn = out > 0 ? 1 : -1;
+    let hx = sgn * Math.sin(ph) * legSwing - s.shoot * 0.15;
+    let kx = Math.max(0, -sgn * Math.cos(ph)) * 1.1 * stride + s.shoot * 0.35;
+    let hz = 0;
+    if (mv) {
+      const l = isFrom(out) ? mv.fromLeg : mv.toLeg;
+      hx = hx * (1 - w * 0.6) + w * l.hip - crouch * 0.6;
+      kx = kx * (1 - w * 0.6) + crouch * 1.1 + w * Math.max(0, -l.hip) * 0.6;
+      hz = out * l.abd * w;
+    }
+    leg.hip.rotation.x = lerp(leg.hip.rotation.x, hx, k);
+    leg.hip.rotation.z = lerp(leg.hip.rotation.z, hz, k);
+    leg.knee.rotation.x = lerp(leg.knee.rotation.x, kx, k);
+  };
+  poseLeg(rig.legL, 1);
+  poseLeg(rig.legR, -1);
 
-  // body bob and lean
-  rig.body.position.y = Math.abs(Math.sin(ph)) * 0.05 * stride + s.jump;
-  rig.torso.rotation.x = lerp(rig.torso.rotation.x, 0.18 * stride - s.shoot * 0.1, k);
+  // ----- body: bob, crouch (hips drop as the knees bend), lean and twist -----
+  const drop = 0.9 - 0.45 * (Math.cos(0.6 * crouch) + Math.cos(0.5 * crouch));
+  rig.body.position.y = Math.abs(Math.sin(ph)) * 0.05 * stride * (1 - w) + s.jump - drop;
+  const pitch = 0.18 * stride - s.shoot * 0.1 + (mv ? (mv.crouch * 0.35 + mv.pitch) * w : 0);
+  rig.torso.rotation.x = lerp(rig.torso.rotation.x, pitch, k);
+  // lean + = toward the new hand's side; twist + = the starting hand's shoulder goes back
+  const lean = mv ? -hand * mv.lean * w : 0;
+  const twist = mv ? -hand * mv.twist * w : 0;
+  rig.body.rotation.z = lerp(rig.body.rotation.z, lean * 0.4, k);
+  rig.torso.rotation.z = lerp(rig.torso.rotation.z, lean, k);
+  rig.torso.rotation.y = lerp(rig.torso.rotation.y, twist, k);
+  rig.neck.rotation.y = lerp(rig.neck.rotation.y, -twist * 0.8, k); // eyes stay up the court
 
-  // Arms. `hand` says which hand dribbles (1 right, -1 left). During a dribble move both arms
-  // reach for the ball: forward and inward for a crossover, back and inward behind the back.
-  const hand = s.hand ?? 1;
-  const moveW = s.move ? Math.sin(Math.PI * (s.moveT ?? 0)) : 0;
+  // ----- arms -----
   const pump = 0.35 + 0.45 * (1 - Math.min(1, (s.ballY - 0.2) / 0.9));
-  // out = +1 for the left arm (at +x), -1 for the right arm (at -x): z rotation * out swings outward
-  const poseArm = (arm, out, isRight) => {
-    const dribbleW = s.dribble * ((isRight ? hand > 0 : hand < 0) ? 1 : 0);
+  const poseArm = (arm, out) => {
+    const isRight = out < 0;
+    const dribbleW = s.dribble * (isFrom(out) ? 1 : 0);
     const run = Math.sin(ph) * 0.6 * stride * (isRight ? 1 : -1) * (1 - dribbleW) * (1 - s.shoot);
     let rx = run - dribbleW * pump - s.shoot * (isRight ? 2.75 : 2.5);
     let rz = out * (isRight ? 0.15 + dribbleW * 0.2 - s.shoot * 0.1 : 0.12 + dribbleW * 0.2 + s.shoot * 0.25);
     let ex = -0.38 - dribbleW * 0.35 - s.shoot * (isRight ? 1.1 : 0.9);
-    if (s.move === 'cross') {
-      rx += -0.55 * moveW;
-      rz += -out * 0.35 * moveW;
-      ex += -0.3 * moveW;
-    } else if (s.move === 'btb') {
-      const leading = (isRight ? 1 : -1) === hand; // the hand that pushes the ball behind
-      rx += (leading ? 0.95 : 0.55) * moveW;
-      rz += -out * (leading ? 0.45 : 0.25) * moveW;
-      ex += -0.5 * moveW;
+    if (mv) {
+      const a = isFrom(out) ? mv.fromArm : mv.toArm;
+      rx = lerp(rx, a.rx, w);
+      rz = lerp(rz, out * a.rz, w);
+      ex = lerp(ex, a.ex, w);
     }
     arm.shoulder.rotation.x = lerp(arm.shoulder.rotation.x, rx, k);
     arm.shoulder.rotation.z = lerp(arm.shoulder.rotation.z, rz, k);
     arm.elbow.rotation.x = lerp(arm.elbow.rotation.x, ex, k);
   };
-  poseArm(rig.armL, 1, false);
-  poseArm(rig.armR, -1, true);
-
-  // lean and twist into the move
-  const lean = s.move === 'cross' ? -hand * 0.16 * moveW : 0;
-  const twist = s.move === 'btb' ? -hand * 0.3 * moveW : 0; // dribbling shoulder turns back
-  rig.torso.rotation.z = lerp(rig.torso.rotation.z, lean, k);
-  rig.torso.rotation.y = lerp(rig.torso.rotation.y, twist, k);
+  poseArm(rig.armL, 1);
+  poseArm(rig.armR, -1);
 }

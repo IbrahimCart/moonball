@@ -87,6 +87,20 @@ Before step 3, I changed the plan, and it's recorded in `CLAUDE.md`: the court m
 
 **Not tested:** how the moves feel with a real keyboard, doing moves while sprinting, and chaining moves quickly.
 
+### Follow-up: facing bug and signature-style moves
+
+**Prompt:** "when i ran the game, the player doesnt face the side im mving to. also, i would like the player to have an animation while doing moves. make the crossover look like allen iverson doing it and make the behind the back look like jamal crawford"
+
+- **Facing bug (my mistake in the first moves commit):** a code comment accidentally swallowed the line that turns the player toward where it's moving, so the player always faced the hoop. A new scripted check (`tests/smoke/facing-check.js`) showed facing stuck at 180° while moving at 108°, 32° and −65°. After the fix, facing is within 1–3° of the movement direction.
+- Moves are now keyframed timelines in `src/sim/moves.js` (pure maths, unit tested), and the astronaut rig gained a crouch, sideways leg steps, body lean and a head that stays level.
+  - **Crossover (Iverson-style hesitation crossover), 0.62 s:** slow down and sell one way with a wide, low pound dribble, a shoulder dip and a wide stance, then whip the ball low across the body and burst the other way with a lunge step and a hard lean.
+  - **Behind the back (Crawford-style), 0.5 s:** stays tall and loose, sweeps the ball back with a long, nearly straight arm, wraps it round the hips with a hip turn while the opposite leg strides through, then carries on in stride.
+- These are my own keyframe interpretations of those players' styles, not motion capture.
+
+**Tested (seen myself):** `npm test` 30/30 pass (12 new: each move starts in one hand and ends in the other, bounces on the floor, stays clear of the legs, and crosses in front of or behind the body). Scripted Electron run: hands switch right → left → right, ball within 0.56 m, 250 fps. Side and front screenshots mid-move show the sell, low cross, lunge and lean for the crossover, and the arm sweep, bounce behind and stride-through for the behind-the-back.
+
+**Not tested:** how it feels on a real keyboard, and whether the moves read well from the follow camera at full speed (screenshots are still frames).
+
 ## Credits
 
 - Hand-tracking code (`src/hands.js`, `src/gestures.js`) will be adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`, branch `feature/level1-camera-audio`) in step 6.
