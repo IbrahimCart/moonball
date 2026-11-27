@@ -1,7 +1,8 @@
 // The player you control: movement, dribbling, the charge-and-release jump shot, picking up rebounds.
 import * as THREE from 'three';
 import { COURT } from './courtDims.js';
-import { makeAstronaut, poseAstronaut } from './astronaut.js';
+import { makeAstronaut } from './astronaut.js';
+import { makeAnimator } from './animator.js';
 import { BALL_RADIUS, launchBall } from './sim/ballPhysics.js';
 import { METER, meterValue, planShot, isThreePointer } from './sim/shooting.js';
 import { MOVES, moveBall, movePose, moveSpeedScale, DRIBBLE_SIDE } from './sim/moves.js';
@@ -15,20 +16,21 @@ const BODY_RADIUS = 0.35;
 export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
   const rig = makeAstronaut(look);
   scene.add(rig.root);
+  const anim = makeAnimator(rig);
 
   const p = {
     rig,
+    anim,
+    justReleased: false,
     pos: new THREE.Vector3(0, 0, 2.5),
     vel: new THREE.Vector3(),
     facing: Math.PI, // radians around y; PI = facing -z (toward the hoop)
-    runPhase: 0,
     hasBall: true,
     shooting,
     // shot state
     charging: false,
     chargeTime: 0,
     sprintAtStart: false,
-    shotAnim: 0, // 0..1 shooting pose weight
     jump: 0,
     jumpVel: 0,
     dribblePhase: 0,
@@ -94,7 +96,6 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
     let dF = targetFacing - p.facing;
     dF = Math.atan2(Math.sin(dF), Math.cos(dF));
     p.facing += dF * Math.min(1, dt * 12);
-    p.runPhase += speed * dt * 2.4;
 
     // ----- dribble moves (C = crossover, B = behind the back) -----
     const wantMove = input.crossover ? 'cross' : input.behindBack ? 'btb' : null;
@@ -116,7 +117,6 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
       const m = meterValue(p.chargeTime);
       if (input.shootUp || m >= METER.max) releasedNow = true;
     }
-    p.shotAnim = THREE.MathUtils.damp(p.shotAnim, p.charging || p.jump > 0 ? 1 : 0, 10, dt);
 
     // jump physics (visual)
     if (p.jump > 0 || p.jumpVel > 0) {
@@ -128,21 +128,22 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
     // ----- pose and place the model -----
     rig.root.position.copy(p.pos);
     rig.root.rotation.y = p.facing;
-    const dribbling = p.hasBall && !p.charging ? 1 : 0;
-    poseAstronaut(
-      rig,
-      {
-        runPhase: p.runPhase,
-        speed: speed / SPRINT,
-        dribble: dribbling,
-        hand: p.move ? p.move.from : p.hand,
-        move: p.move && p.hasBall ? movePose(p.move.kind, p.move.t) : null,
-        ballY: ball.p.y,
-        shoot: p.shotAnim,
-        jump: p.jump,
-      },
-      dt
-    );
+    anim.update(dt, {
+      vel: p.vel,
+      facing: p.facing,
+      hasBall: p.hasBall,
+      dribble: p.hasBall && !p.charging,
+      hand: p.move ? p.move.from : p.hand,
+      moveFrom: p.move ? p.move.from : p.hand,
+      move: p.move && p.hasBall ? movePose(p.move.kind, p.move.t) : null,
+      ballY: ball.p.y,
+      charging: p.charging,
+      chargeTime: p.chargeTime,
+      meter: p.charging ? meterValue(p.chargeTime) : 0,
+      released: p.justReleased,
+      jump: p.jump,
+    });
+    p.justReleased = false;
     rig.root.updateMatrixWorld(true);
 
     // ----- ball while held -----
@@ -150,14 +151,13 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
       if (p.charging) {
         // ball rises from chest to above the head as the meter fills
         const t = Math.min(1, meterValue(p.chargeTime));
-        const lift = 1.35 + t * 1.0 + p.jump;
         const fwd = 0.28 - t * 0.12;
         ball.p.x = p.pos.x + Math.sin(p.facing) * fwd;
         ball.p.z = p.pos.z + Math.cos(p.facing) * fwd;
-        ball.p.y = lift * rig.height;
+        ball.p.y = (1.35 - anim.drop + t * 1.0) * rig.height + p.jump; // follows the dip and rise
       } else {
         // dribble: ball bounces between the dribbling hand and the floor beside the player
-        const top = 0.95 * rig.height;
+        const top = (0.95 - anim.drop * 0.8) * rig.height; // the hand is lower in a crouch
         const prevY = ball.p.y;
         const baseAhead = 0.25 + speed * 0.04;
         let lateral; // + = player's right
@@ -193,6 +193,7 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
     if (releasedNow) {
       const m = meterValue(p.chargeTime);
       p.charging = false;
+      p.justReleased = true; // the animator starts the follow-through next frame
       p.jumpVel = 3.0; // ~0.45 m jump
       p.jump = 0.001;
       rig.armR.hand.getWorldPosition(handWorld);

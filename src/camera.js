@@ -63,8 +63,14 @@ export function makeCameraRig(renderer) {
       camera.updateProjectionMatrix();
     },
     /** @param focus  player position; @param ballPos  where the ball is (camera leans toward it) */
+    /** debug only (smoke screenshots): track the player from a fixed world offset, or null */
+    debugTrack: null,
     update(dt, focus, ballPos) {
-      if (!VIEWS[index].pos && focus) {
+      if (this.debugTrack && focus) {
+        const o = this.debugTrack;
+        camera.position.set(focus.x + o[0], o[1], focus.z + o[2]);
+        camera.lookAt(focus.x, 0.95, focus.z);
+      } else if (!VIEWS[index].pos && focus) {
         // stand behind the player on the line from the hoop, looking past them at the hoop
         const away = new THREE.Vector3(focus.x, 0, focus.z).sub(HOOP);
         const dist = away.length();

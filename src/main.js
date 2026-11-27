@@ -136,6 +136,7 @@ window.__streetball = {
   },
   stats: () => ({ fps: fps.fps, worstMs: fps.worstMs, quality: settings.quality, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, ...stats }),
   input: scripted,
+  trackCamera: (offset) => (rig.debugTrack = offset), // e.g. [0, 1.2, 4.5]; null to stop
   player,
   ball,
 };

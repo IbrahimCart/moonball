@@ -115,6 +115,30 @@ Before step 3, I changed the plan, and it's recorded in `CLAUDE.md`: the court m
 
 **Not tested:** a **real** Xbox controller. I don't have one connected, so whether Windows and Electron hand it to the game, the feel of the stick, and rumble are all unconfirmed.
 
+## 2026-11-27: Player animation overhaul (branch `step-3d-animation`, on top of the controller branch)
+
+**Prompt:** "they animation looks so stiff. are there ways to make the overall movement of the player better and look like an nba player". Claude listed why it looked stiff and 8 fixes, and I said "do the full set" (everything except syncing the dribble to the footsteps, which waits until I've seen this).
+
+**What happened (all still code-made, no motion-capture downloads):**
+- **Rig upgrade:** the astronaut now has a pelvis that turns and drops, a two-part spine, ankles, wrists and a backpack on a pivot.
+- **Ready stance:** knees bent, hips low, chest forward, wide staggered feet (off-hand foot forward), a light bounce, and the free arm out to protect the ball.
+- **Speed-matched gait (`src/sim/gait.js`):** stride length and step rate follow speed, sprinting has a moment with both feet off the ground, arms swing against the legs with elbows bending more at speed, and the hips and shoulders twist against each other.
+- **Planted feet:** two-bone leg IK puts each foot exactly on its target, and a foot on the ground moves back at exactly the body's speed so it doesn't slide. The ankles keep the soles flat.
+- **Momentum:** leans forward when speeding up, crouches and leans back when braking, banks into turns, and shuffles the feet when turning on the spot.
+- **Follow-through and lag:** springs make the head, backpack, arms, crouch and lean trail behind and settle with a small overshoot.
+- **Jump shot:** dips to load, rises into the set point with the wrist cocked, releases, holds the follow-through with the wrist snapped down, tucks the legs in the air, and absorbs the landing.
+- The crossover and behind-the-back now run on the new rig too.
+- Added a debug camera that tracks the player from a fixed side angle, for screenshots (`window.__streetball.trackCamera`).
+
+**Tested (seen myself):**
+- `npm test`: 46/46 pass. 8 are new gait tests: stride grows with speed, a planted foot moves at exactly the body speed, walking always has a foot down while sprinting has flight, the foot cycle has no jumps, IK reaches its targets (checked with forward kinematics) and straightens for out-of-reach targets, and the springs settle.
+- Electron screenshots, side-on: standing, jogging, sprinting, set point, follow-through in the air, and a hard stop. Standing feet measured exactly on the floor.
+- **First run found a problem:** the jog stride was longer than the legs could reach, so one leg locked straight and the foot floated about 5 cm. I fixed it with quicker steps and a slightly lower running stance; after that, frames showed bent knees and planted feet.
+- Earlier checks still pass: hand switches on both moves, facing within 1–3° of movement, fake-controller run. The perfect-three check scored in 2 of 3 runs. The animation doesn't change the shot maths (the launch is solved from the real release point), but I can't prove why the one miss happened.
+- 250 fps on this PC.
+
+**Not tested:** how it looks **in motion** (I can only see still frames), how it feels with a keyboard or controller, and laptop speed with the extra maths.
+
 ## Credits
 
 - Hand-tracking code (`src/hands.js`, `src/gestures.js`) will be adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`, branch `feature/level1-camera-audio`) in step 6.
