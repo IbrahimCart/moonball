@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-Bufz0ylsvH5VX0RelLTkdCzDLj+JPhHmKTdEC0GXlzs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' blob:; worker-src 'self' blob:">
+        content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-HM7fmZdZPLyJfDkA7LfxwHnkjCePMrwbXRT0N2noPM4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' blob:; worker-src 'self' blob:">
   <title>Streetball Moonshot</title>
   <link rel="stylesheet" href="./src/style.css">
-  <script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+  <script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/","@mediapipe/tasks-vision":"./node_modules/@mediapipe/tasks-vision/vision_bundle.mjs"}}</script>
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -17,12 +17,18 @@
   </div>
   <div id="topright">
     <span id="fps">-- fps</span>
+    <button id="handsBtn" type="button" title="Hand gesture control (H)">Hands: Off</button>
     <button id="qualityBtn" type="button" title="Toggle quality (Q)">Quality: High</button>
   </div>
   <div id="score"></div>
   <div id="meter"><div class="good"></div><div class="zone"></div><div class="fill"></div></div>
   <div id="toast"></div>
   <div id="help">WASD move · Shift sprint · hold Space to shoot · arrow keys = right-stick moves · C crossover · B behind the back · E ball machine · Esc menu · V camera · Q quality · F fullscreen</div>
+  <div id="hands">
+    <video playsinline muted></video>
+    <canvas></canvas>
+    <div class="status">Hand mode is off</div>
+  </div>
   <div id="menu" class="on">
     <div class="panel">
       <h1>Streetball <span>Moonshot</span></h1>

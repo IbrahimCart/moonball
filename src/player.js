@@ -230,7 +230,8 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
 
     // ----- release -----
     if (releasedNow) {
-      const m = meterValue(p.chargeTime);
+      // hand mode reports the release a little late; take that delay off so timing feels the same
+      const m = meterValue(Math.max(0, p.chargeTime - (input.shootUp ? input.shootLag || 0 : 0)));
       p.charging = false;
       p.justReleased = true; // the animator starts the follow-through next frame
       p.jumpVel = 3.0; // ~0.45 m jump

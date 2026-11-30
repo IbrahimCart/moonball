@@ -52,7 +52,36 @@ html, body {
   text-align: right;
 }
 
-#qualityBtn {
+#handsBtn.on { border-color: #7dff9f; color: #7dff9f; }
+
+/* ----- hand mode camera preview (mirrored) ----- */
+#hands {
+  position: fixed;
+  left: 16px;
+  bottom: 34px;
+  width: 256px;
+  height: 192px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #000;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  display: none;
+  pointer-events: none;
+}
+#hands.on { display: block; }
+#hands video, #hands canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#hands video { transform: scaleX(-1); object-fit: cover; opacity: 0.75; }
+#hands .status {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 4px 8px;
+  font-size: 11px;
+  background: rgba(0, 0, 0, 0.6);
+}
+
+#qualityBtn, #handsBtn {
   font: 600 12px system-ui, "Segoe UI", sans-serif;
   color: #f4efe6;
   background: rgba(20, 22, 32, 0.75);
@@ -61,8 +90,8 @@ html, body {
   padding: 5px 10px;
   cursor: pointer;
 }
-#qualityBtn:hover { background: rgba(40, 44, 62, 0.85); }
-#qualityBtn:focus-visible { outline: 2px solid #ffb35c; outline-offset: 2px; }
+#qualityBtn:hover, #handsBtn:hover { background: rgba(40, 44, 62, 0.85); }
+#qualityBtn:focus-visible, #handsBtn:focus-visible { outline: 2px solid #ffb35c; outline-offset: 2px; }
 
 #score {
   position: fixed;

@@ -3,7 +3,7 @@
 TCSS 490 Artifact 5. A 1v1 half-court streetball game, shipped as a Windows Electron app, with optional webcam hand-gesture controls.
 
 ## Rules (from the owner's brief)
-- Work only inside `D:\streetball`. Do not read or change anything else on the PC (including `C:\Users\ibrah\air-orchestra`).
+- Work only inside `D:\streetball`. Do not read or change anything else on the PC. Exception (owner, 2026-11-29): `C:\Users\ibrah\air-orchestra` may be **read** for adapting its code; never change it or run git there. Its `hands.js`/`gestures.js` are copied in `reference/`.
 - Ask before installing anything, deleting files, running unshown commands, changing system settings, or using the camera.
 - Nothing leaves the PC without a yes: no `git push`, repos, releases or uploads.
 - No "Co-Authored-By Claude" or "Generated with Claude Code" lines in commits or PRs.
@@ -31,7 +31,8 @@ This replaces the brief's dusk-city look:
   Own controls: WASD move, Shift sprint, hold/release Space to shoot with timing meter, a steal/block key. Each order shows a speech bubble over the teammate. Teammates still play on their own without orders. Quality (Q) and fullscreen (F) move to the pause/settings menu; F11 = fullscreen.
 - **Main menu:** modes are **2v2, 3v3 and Freestyle**. For 2v2/3v3, pick your teammates and your opponents from a roster of distinct astronaut characters. Freestyle = just dribble and shoot around, with a **ball machine** that passes to you when you press A (E on keyboard) without the ball; the previous ball disappears. (Menu and Freestyle built 2026-11-27; 2v2/3v3 greyed out until step 4.)
 - **Right-stick dribble moves** are chosen by flick direction relative to the player and the ball hand (`classifyFlick` in `src/sim/moves.js`): forward = hesitation, toward the other hand = crossover, toward the ball hand = in-and-out, back on the other side = behind the back, back on the ball side = spin, straight back = between the legs. Running out of a move gives a speed boost. Arrow keys do the same on keyboard. Controller A, B, Menu and D-pad are used by menus and the ball machine; in games, A will also be pass (step 4).
-- All of it stays code-made (no downloaded models or textures).
+- **Hand mode** (built 2026-11-29, toggle H or the "Hands" button; camera starts only when switched on, never recorded): left hand = joystick around a calibrated centre (push far = sprint), right hand pinch-hold/open = shoot, right swipe = dribble move (same as a right-stick flick), right fist = ball-machine pass; G re-centres. Gesture rules are pure in `src/sim/handGestures.js` (swappable for a trained model) and `src/sim/handInput.js`; camera/MediaPipe in `src/handMode.js`. MediaPipe `@mediapipe/tasks-vision` 0.10.14 (import map) and `vendor/mediapipe/hand_landmarker.task` are local; no network.
+- All of it stays code-made (no downloaded models or textures). The only downloaded model is the MediaPipe hand tracker, approved by the owner.
 
 ## Stack
 - Electron 45.5.0, electron-builder 26.18.0, Three.js 0.187.0 (all pinned exactly). Node 26 LTS.

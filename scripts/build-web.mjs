@@ -21,6 +21,9 @@ const THREE_FILES = [
   'examples/jsm/utils/BufferGeometryUtils.js',
   'LICENSE',
 ];
+// MediaPipe hand tracking (hand mode): the JS bundle and its WebAssembly. Only the SIMD build is
+// copied (every current desktop browser supports it); without SIMD, hand mode reports an error.
+const MEDIAPIPE_FILES = ['vision_bundle.mjs', 'wasm/vision_wasm_internal.js', 'wasm/vision_wasm_internal.wasm', 'package.json'];
 // files in src/ that the web build does not need
 const SKIP_SRC = new Set(['three.js']); // unused step-1 leftover that points into node_modules
 
@@ -57,6 +60,12 @@ async function main() {
   for (const f of THREE_FILES) await copyFile(join(threeRoot, f), join(out, 'vendor', 'three', f));
   const threeVersion = JSON.parse(await readFile(join(threeRoot, 'package.json'), 'utf8')).version;
 
+  // 2b. MediaPipe (hand mode) and the hand model the game loads from vendor/mediapipe/
+  const mpRoot = join(root, 'node_modules', '@mediapipe', 'tasks-vision');
+  for (const f of MEDIAPIPE_FILES) await copyFile(join(mpRoot, f), join(out, 'vendor', 'mediapipe', 'tasks-vision', f));
+  await copyFile(join(root, 'vendor', 'mediapipe', 'hand_landmarker.task'), join(out, 'vendor', 'mediapipe', 'hand_landmarker.task'));
+  await copyFile(join(root, 'vendor', 'mediapipe', 'NOTICE.md'), join(out, 'vendor', 'mediapipe', 'NOTICE.md'));
+
   // 3. index.html with the import map pointed at vendor/ and its CSP hash recomputed
   let html = await readFile(join(root, 'index.html'), 'utf8');
   const mapRe = /<script type="importmap">([\s\S]*?)<\/script>/;
@@ -70,6 +79,7 @@ async function main() {
     imports: {
       three: './vendor/three/build/three.module.js',
       'three/addons/': './vendor/three/examples/jsm/',
+      '@mediapipe/tasks-vision': './vendor/mediapipe/tasks-vision/vision_bundle.mjs',
     },
   });
   html = html.replace(mapRe, `<script type="importmap">${newMap}</script>`);

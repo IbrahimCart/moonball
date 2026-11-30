@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { makeMenu } from './menu.js';
 import { makeBallMachine } from './ballMachine.js';
+import { makeHandMode } from './handMode.js';
 import { buildEnvironment } from './environment.js';
 import { makeCameraRig } from './camera.js';
 import { applyQuality } from './quality.js';
@@ -51,6 +52,7 @@ const machine = makeBallMachine(scene, 2.6, -6.0);
 // ----- modes: the main menu first, then Freestyle -----
 let mode = null; // null = in the menu
 let wasShootHeld = false;
+let wasHandShoot = false;
 const menu = makeMenu({ onStart: (m) => startMode(m) });
 function startMode(m) {
   mode = m;
@@ -112,6 +114,33 @@ window.addEventListener('gamepaddisconnected', () => {
     padState = null;
   }
 });
+// ----- hand mode (webcam gestures). Off by default; the camera starts only when switched on. -----
+const handsBtn = document.getElementById('handsBtn');
+const HANDS_HELP =
+  'Hands: LEFT hand = move (away from the circle), push far = sprint · RIGHT hand: pinch & hold = shoot, swipe = dribble move, fist = ball machine · G re-centre · H turn off';
+const hands = makeHandMode({
+  onError: (msg) => {
+    hud.flash(msg, 'bad');
+    updateHandsUi();
+  },
+});
+function updateHandsUi() {
+  const on = hands.on || hands.starting;
+  handsBtn.textContent = `Hands: ${on ? 'On' : 'Off'}`;
+  handsBtn.classList.toggle('on', on);
+  helpEl.textContent = on ? HANDS_HELP : activePad ? PAD_HELP : KEYBOARD_HELP;
+}
+async function toggleHands() {
+  handsBtn.blur();
+  const p = hands.toggle();
+  updateHandsUi();
+  await p;
+  updateHandsUi();
+}
+handsBtn.addEventListener('click', toggleHands);
+// small extra delay of hand tracking, taken off the shot timing so the meter feels the same
+const HAND_SHOT_LAG = 0.06;
+
 function rumble(weak, strong, ms) {
   try {
     activePad?.vibrationActuator?.playEffect('dual-rumble', { duration: ms, weakMagnitude: weak, strongMagnitude: strong });
@@ -164,6 +193,7 @@ window.__streetball = {
   stats: () => ({ fps: fps.fps, worstMs: fps.worstMs, quality: settings.quality, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, ...stats }),
   input: scripted,
   trackCamera: (offset) => (rig.debugTrack = offset), // e.g. [0, 1.2, 4.5]; null to stop
+  hands, // hands.feed(fakeHands, dt) drives hand input without a camera; hands.loadTracker() loads MediaPipe
   player,
   ball,
 };
@@ -178,6 +208,11 @@ renderer.setAnimationLoop((timestamp) => {
   // controller snapshot (if one is plugged in)
   activePad = pickPad(getPads());
   const pad = activePad ? (padState = readPad(activePad, padState)) : null;
+
+  // hand mode (camera frames are processed as they arrive)
+  if (keys.wasPressed('KeyH')) toggleHands();
+  if (keys.wasPressed('KeyG') && hands.on) hands.recenter();
+  const hand = hands.tick(timestamp);
 
   if (keys.wasPressed('KeyQ')) setQuality(settings.quality === 'high' ? 'low' : 'high');
   if (keys.wasPressed('KeyF')) toggleFullscreen();
@@ -194,7 +229,8 @@ renderer.setAnimationLoop((timestamp) => {
 
   // keyboard and controller work together; shooting starts on the first press of either
   // and releases when neither is held
-  const shootHeld = keys.isDown('Space') || Boolean(pad?.shoot);
+  const shootHeld = keys.isDown('Space') || Boolean(pad?.shoot) || Boolean(hand?.shoot);
+  const handShooting = Boolean(hand?.shoot) || (wasHandShoot && !shootHeld);
   const clamp1 = (v) => Math.max(-1, Math.min(1, v));
   // arrow keys act like right-stick flicks (camera-relative)
   const arrow = (code, right, forward) => (keys.wasPressed(code) ? { right, forward } : null);
@@ -205,17 +241,19 @@ renderer.setAnimationLoop((timestamp) => {
     : inMenu
       ? idleInput
       : {
-          forward: clamp1((keys.isDown('KeyW') ? 1 : 0) - (keys.isDown('KeyS') ? 1 : 0) + (pad?.forward ?? 0)),
-          right: clamp1((keys.isDown('KeyD') ? 1 : 0) - (keys.isDown('KeyA') ? 1 : 0) + (pad?.right ?? 0)),
-          sprint: keys.isDown('ShiftLeft') || keys.isDown('ShiftRight') || Boolean(pad?.sprint),
+          forward: clamp1((keys.isDown('KeyW') ? 1 : 0) - (keys.isDown('KeyS') ? 1 : 0) + (pad?.forward ?? 0) + (hand?.forward ?? 0)),
+          right: clamp1((keys.isDown('KeyD') ? 1 : 0) - (keys.isDown('KeyA') ? 1 : 0) + (pad?.right ?? 0) + (hand?.right ?? 0)),
+          sprint: keys.isDown('ShiftLeft') || keys.isDown('ShiftRight') || Boolean(pad?.sprint) || Boolean(hand?.sprint),
           shootDown: shootHeld && !wasShootHeld,
           shootUp: !shootHeld && wasShootHeld,
+          shootLag: handShooting ? HAND_SHOT_LAG : 0,
           crossover: keys.wasPressed('KeyC') || Boolean(pad?.crossover),
           behindBack: keys.wasPressed('KeyB') || Boolean(pad?.behindBack),
-          flick: pad?.flick || keyFlick,
-          pass: keys.wasPressed('KeyE') || Boolean(pad?.pass),
+          flick: pad?.flick || keyFlick || hand?.flick || null,
+          pass: keys.wasPressed('KeyE') || Boolean(pad?.pass) || Boolean(hand?.pass),
         };
   wasShootHeld = inMenu ? true : shootHeld;
+  wasHandShoot = Boolean(hand?.shoot);
 
   // ----- Freestyle ball machine: A / E when you don't have the ball -----
   if (mode === 'freestyle' && input.pass && !player.hasBall) {

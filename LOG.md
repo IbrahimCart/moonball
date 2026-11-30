@@ -194,6 +194,41 @@ Claude created the **private** repo `IbrahimCart/streetball-moonshot` with the G
 
 **Not tested:** frame rate in a normal visible browser, Firefox/Safari, phones (there are no touch controls), and any real hosting site, since nothing has been uploaded.
 
+## 2026-11-29: Hand mode in Freestyle (branch `step-3g-hand-mode`)
+
+**Prompts:** I first said to wait until step 4, then changed my mind: "actually add the hand gestures as a toggle on/off right now so it can be used in the freestyle mode". When Claude asked how to get my Air Orchestra code, I said "you have permission to access the air orchestra folder so access it and do what needs to be done". I asked what the package and model were for, then approved installing `@mediapipe/tasks-vision` 0.10.14 (the version Air Orchestra uses) and downloading `hand_landmarker.task`. I also asked whether this works on the website (it does, see below).
+
+**What happened:**
+- **Air Orchestra:** Claude only read the folder (no git, no changes) and copied `src/hands.js` and `src/gestures.js` into `reference/`. Air Orchestra loads MediaPipe and the model from the internet each time; this game blocks the internet and must run offline, so they had to live in the project.
+- **Installed and downloaded:**
+  - `@mediapipe/tasks-vision@0.10.14`, pinned exactly (Google, Apache-2.0, no dependencies).
+  - `vendor/mediapipe/hand_landmarker.task`: 7,819,105 bytes, the exact size Google's server listed beforehand. SHA-256 is in `vendor/mediapipe/NOTICE.md`.
+  - `npm audit` now shows 6 moderate warnings. They are all one new `minimatch` advisory inside electron-builder's installer toolchain, not in the game or MediaPipe. npm's fix would downgrade electron-builder, so it's left for step 8.
+- **Import map:** added `@mediapipe/tasks-vision` and recomputed its CSP hash. The web build copies MediaPipe (SIMD build only) and the model, and is now about 20 MB.
+- **Code:**
+  - `src/sim/handGestures.js` keeps Air Orchestra's pinch ratio and on/off thresholds, and adds fist and finger counting. It's the swap point for a trained model.
+  - `src/sim/handInput.js` turns hands into the same inputs as the keyboard and controller:
+    - left hand = joystick around a calibrated centre, and pushing far = sprint;
+    - right-hand pinch hold/open = shoot;
+    - right-hand swipe = right-stick flick;
+    - right-hand fist = pass;
+    - smoothing, a short grace period if tracking blips mid-pinch, and one swipe per swipe.
+  - `src/handMode.js` holds the camera and tracker code adapted from Air Orchestra, changed to load locally, track two hands and draw a mirrored preview.
+  - Toggle with H or the Hands button; G re-centres. A small delay is taken off hand-mode shot releases so the meter timing feels the same.
+  - The camera starts only when hand mode is switched on, and stops when it's switched off.
+
+**Tested (seen myself), without the camera:**
+- `npm test` 88/88. The 10 new tests use fake hands: gestures read correctly, pinch on/off thresholds, left/right split, the joystick with calibration and sprint, pinch to shoot, a blip not firing the shot, one flick per fast swipe with slow moves ignored, a moving pinch not counting as a swipe, and a fist giving one pass.
+- **In Electron, desktop and the web build:**
+  - MediaPipe and the model load from the game's own files (about 0.2–0.8 s, GPU) under the strict security policy and find 0 hands in a blank image. One detection takes about 5 ms after a one-off 0.3 s warm-up.
+  - Fake hands fed through the real input path made the player run 2.7 m forward, a right swipe gave an in-and-out (ball in the right hand), pinch-then-open fired a shot, and a fist fetched a machine pass that was caught.
+  - A screenshot shows the preview with both skeletons, the joystick circle and the pinch dot.
+- The smoke script went wrong twice before the final run. Both times its fake hand jumped across the picture in one frame right before the swipe, which the game correctly read as a swipe the other way. I fixed the script.
+
+**Not tested:** a **real camera and real hands**, since Claude doesn't use my camera. That covers how well tracking holds up, whether the swipe and pinch thresholds feel right, the calibration, the camera permission prompt (in Windows too), and frame rate with the camera running.
+
 ## Credits
 
-- Hand-tracking code (`src/hands.js`, `src/gestures.js`) will be adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`, branch `feature/level1-camera-audio`) in step 6.
+- Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).
+- Hand tracking: Google MediaPipe Hand Landmarker (`@mediapipe/tasks-vision` 0.10.14 and `hand_landmarker.task`), Apache License 2.0. See `vendor/mediapipe/NOTICE.md`.
+- 3D: Three.js (MIT).

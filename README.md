@@ -54,12 +54,20 @@ npm run serve      # same game in Chrome at http://localhost:8000/
 npm test           # unit tests, no browser needed
 ```
 
+## Hand mode (webcam gestures)
+
+Press **H** or the **Hands** button (top right) to switch it on; the camera starts only then, and stops when you switch it off. A small mirrored preview shows your hands. Nothing is recorded or sent anywhere; the hand tracker (Google's MediaPipe) runs on this computer.
+
+- **Left hand = joystick.** When hand mode starts, hold your left hand still for a second; that spot becomes the centre (the blue circle). Move your hand away from it to run that way (up = toward the hoop); push it far out to sprint. **G** re-centres.
+- **Right hand = actions.** **Pinch** (thumb and index finger) and hold to charge the shot, **open** to release. **Swipe** quickly in a direction for a dribble move (same directions as the right stick). **Make a fist** for a ball-machine pass.
+- Keyboard and controller keep working at the same time. Good light and a plain background help.
+
 ## Web version
 
 The same game can run on a website. Build a self-contained folder and try it locally:
 
 ```powershell
-npm run build:web    # copies the game and the Three.js files it uses into web\ (about 2.3 MB)
+npm run build:web    # copies the game, Three.js and the hand tracker into web\ (about 20 MB)
 npm run serve:web    # then open http://localhost:8001/  (only reachable from this PC)
 ```
 
@@ -68,7 +76,7 @@ To publish, upload the contents of `web\` to a static host (itch.io as an HTML g
 ## Planned
 
 - 2v2 and 3v3 with AI teammates you give orders to (step 4), the Moon court and crowd (step 5).
-- Hand mode (off by default, toggled with H): hand position steers, pinch to charge, release to shoot (step 6).
+- Hand mode in 2v2/3v3, including finger counts (1 or 2) to give teammate orders.
 
 ## Privacy
 
