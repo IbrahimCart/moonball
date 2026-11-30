@@ -1,8 +1,8 @@
 {
-  "name": "streetball-moonshot",
-  "productName": "Streetball Moonshot",
+  "name": "moonball",
+  "productName": "Moonball",
   "version": "0.1.0",
-  "description": "1v1 half-court streetball game with optional hand-gesture controls (TCSS 490 Artifact 5).",
+  "description": "Moonball: half-court streetball on the Moon, with optional hand-gesture controls (TCSS 490 Artifact 5).",
   "main": "main.js",
   "type": "commonjs",
   "private": true,

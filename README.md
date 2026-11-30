@@ -1,4 +1,4 @@
-# Streetball Moonshot
+# Moonball
 
 A 3D half-court streetball game for Windows (2v2, 3v3 and Freestyle), with optional webcam hand-gesture controls.
 TCSS 490 Artifact 5 ("The Moonshot").

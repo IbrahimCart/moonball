@@ -1,4 +1,4 @@
-# Streetball Moonshot: notes for Claude
+# Moonball (project folder: streetball): notes for Claude
 
 TCSS 490 Artifact 5. A 1v1 half-court streetball game, shipped as a Windows Electron app, with optional webcam hand-gesture controls.
 

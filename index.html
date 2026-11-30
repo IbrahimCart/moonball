@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-HM7fmZdZPLyJfDkA7LfxwHnkjCePMrwbXRT0N2noPM4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' blob:; worker-src 'self' blob:">
-  <title>Streetball Moonshot</title>
+  <title>Moonball</title>
   <link rel="stylesheet" href="./src/style.css">
   <script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/","@mediapipe/tasks-vision":"./node_modules/@mediapipe/tasks-vision/vision_bundle.mjs"}}</script>
 </head>
 <body>
   <canvas id="game"></canvas>
   <div id="hud">
-    <div id="title">Streetball Moonshot</div>
+    <div id="title">Moonball</div>
     <div id="info"></div>
   </div>
   <div id="topright">
@@ -31,7 +31,7 @@
   </div>
   <div id="menu" class="on">
     <div class="panel">
-      <h1>Streetball <span>Moonshot</span></h1>
+      <h1>Moon<span>ball</span></h1>
       <p class="sub">Choose a mode</p>
       <button type="button" data-mode="freestyle"><b>Freestyle</b><small>Dribble and shoot around. Ball machine passes you the ball.</small></button>
       <button type="button" data-mode="2v2" disabled><b>2v2</b><small>Coming in step 4</small></button>

@@ -63,7 +63,7 @@ function createWindow(settings) {
     minWidth: 800,
     minHeight: 450,
     backgroundColor: '#0b0d14',
-    title: 'Streetball Moonshot',
+    title: 'Moonball',
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

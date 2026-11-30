@@ -300,7 +300,7 @@ Claude created the **private** repo `IbrahimCart/streetball-moonshot` with the G
 - Committed the camera fixes first, so the published version has them.
 - `scripts/publish-web.mjs` (`npm run publish:web`) rebuilds the web version, copies it into a small separate checkout in `.publish/` (gitignored), and pushes it to the `gh-pages` branch, with a `.nojekyll` file so GitHub serves files as they are. Without `--yes` it only prints what it would do. It never deletes anything.
 - Renamed the repo `streetball-moonshot` → **`moonball`**, pushed the latest branches (`step-3f-web-build`, `step-3g-hand-mode`, `step-3h-settings`), made the repo **public**, and published the build of `step-3h-settings` (32d18f7). `main` still only has steps 1–2; nothing was merged.
-- The game itself is still titled "Streetball Moonshot" inside.
+- The game itself was still titled "Streetball Moonshot" inside (renamed next, below).
 
 **Tested (seen myself):**
 - The pushed hand model and tracker are byte-for-byte the local files.
@@ -310,6 +310,15 @@ Claude created the **private** repo `IbrahimCart/streetball-moonshot` with the G
   - In a browser tab, the live page loads with no console errors, Freestyle starts, and the hand tracker loads from the site (2.7 s, GPU).
 
 **Not tested:** the live site with a real camera or controller, frame rate in a normal visible browser window, other browsers, and phones (no touch controls).
+
+## 2026-11-29: The game is now called Moonball (branch `step-3i-moonball-name`)
+
+**Prompt:** "rename it now"
+
+- Every visible name is now **Moonball**: the window and page title, the HUD title, the menu heading ("Moon" + orange "ball"), the lettering in the court's centre circle (MOONBALL), and the app name in `package.json` (name `moonball`, productName `Moonball`, which the installer in step 8 will use). The README and CLAUDE.md titles changed too.
+- Internal names stay: the project folder `D:\streetball`, the `STREETBALL_*` test variables, `window.__streetball`, and the settings storage key. So nothing breaks and saved settings carry over.
+- **Tested:** `npm test` 99/99. Electron screenshots show "Moonball" on the menu and HUD, `document.title` is "Moonball", and a close-up of the court reads MOONBALL.
+- Not yet on the live site; that needs a publish.
 
 ## Credits
 
