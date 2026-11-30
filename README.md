@@ -77,6 +77,10 @@ The line under the preview says what's happening, with a coloured dot: **green**
 - **Right hand = actions.** **Pinch** (thumb and index finger) and hold to charge the shot, **open** to release. **Swipe** quickly in a direction for a dribble move (same directions as the right stick). **Make a fist** for a ball-machine pass.
 - Keyboard and controller keep working at the same time. Good light and a plain background help.
 
+## Play it online
+
+**https://ibrahimcart.github.io/moonball/** (keyboard or controller; hand mode asks for camera permission in the browser).
+
 ## Web version
 
 The same game can run on a website. Build a self-contained folder and try it locally:
@@ -86,7 +90,7 @@ npm run build:web    # copies the game, Three.js and the hand tracker into web\ 
 npm run serve:web    # then open http://localhost:8001/  (only reachable from this PC)
 ```
 
-To publish, upload the contents of `web\` to a static host (itch.io as an HTML game, Netlify, Cloudflare Pages...). In the browser, settings are kept in the browser's own storage, and keyboard and controller both work. Anyone who can open the page can also read the game's code.
+`npm run publish:web -- --yes` rebuilds it and pushes it to the `gh-pages` branch, which GitHub Pages serves at the address above (without `--yes` it only says what it would do). In the browser, settings are kept in the browser's own storage, and keyboard and controller both work.
 
 ## Planned
 

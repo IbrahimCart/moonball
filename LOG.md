@@ -292,6 +292,25 @@ Claude created the **private** repo `IbrahimCart/streetball-moonshot` with the G
   - Fake-camera checks: picking the Logitech asks for exactly it, and Automatic skips the capture card. In website mode it opened the default, switched to the C920, and closed the capture card.
   - The hand-mode check passed. One run missed the fist pass, and two reruns caught it: a timing fluke in the test.
 
+## 2026-11-29: The game goes public on GitHub Pages
+
+**Prompts:** "is th website live" (no, nothing had been uploaded) · "can it be hostred on github" · Claude gave three options (a separate public repo with only the site, making this repo public, or GitHub Pro via the Student Pack) · "option 2 better" · Claude listed everything that becomes public (all code and history, my git email on every commit, LOG/CLAUDE.md, the Air Orchestra reference files) and asked · "yes but name it moonball".
+
+**What happened:**
+- Committed the camera fixes first, so the published version has them.
+- `scripts/publish-web.mjs` (`npm run publish:web`) rebuilds the web version, copies it into a small separate checkout in `.publish/` (gitignored), and pushes it to the `gh-pages` branch, with a `.nojekyll` file so GitHub serves files as they are. Without `--yes` it only prints what it would do. It never deletes anything.
+- Renamed the repo `streetball-moonshot` → **`moonball`**, pushed the latest branches (`step-3f-web-build`, `step-3g-hand-mode`, `step-3h-settings`), made the repo **public**, and published the build of `step-3h-settings` (32d18f7). `main` still only has steps 1–2; nothing was merged.
+- The game itself is still titled "Streetball Moonshot" inside.
+
+**Tested (seen myself):**
+- The pushed hand model and tracker are byte-for-byte the local files.
+- GitHub Pages built it at **https://ibrahimcart.github.io/moonball/**:
+  - The page returns 200.
+  - The model (7,819,105 bytes), the tracker's wasm (9,423,986 bytes, served as `application/wasm`) and Three.js all load.
+  - In a browser tab, the live page loads with no console errors, Freestyle starts, and the hand tracker loads from the site (2.7 s, GPU).
+
+**Not tested:** the live site with a real camera or controller, frame rate in a normal visible browser window, other browsers, and phones (no touch controls).
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).
