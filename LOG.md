@@ -326,6 +326,20 @@ Claude created the **private** repo `IbrahimCart/streetball-moonshot` with the G
 
 - The 2v2 and 3v3 menu entries now say **Coming soon** (branch `step-3j-coming-soon`). Checked in Electron: the menu reads 2v2: Coming soon / 3v3: Coming soon.
 
+### Portfolio card updated
+
+**Prompt:** "Add it to my artifacts 490 portfolio site, which is ibrahimcart.github.io and update the week three moonshot card". Claude drafted the text and I said "publish it" (after the Coming soon change).
+
+- Through the GitHub API (no copy of the portfolio on my PC), Claude changed only the Moonshot entry in `projects.js` of `IbrahimCart.github.io`, keeping my original Air Orchestra text below the update, as the portfolio's rules require:
+  - title "The Moonshot: Moonball";
+  - Live demo → https://ibrahimcart.github.io/moonball/ and repo → https://github.com/IbrahimCart/moonball;
+  - tags JavaScript, Three.js, Electron, MediaPipe, Computer Vision;
+  - an "Update, Nov 29" paragraph at the top;
+  - the week 3 result (now Done).
+- Commit `2d04929` on the portfolio's `main`. Before uploading, Claude checked that the file is valid JavaScript and that all 5 cards are still there.
+- **Checked live:** the portfolio loads with no console errors, the Moonshot card data shows the new title and Live demo link, and Moonball's menu says Coming soon.
+- Not changed: weeks 4–5 of the card still describe the old Air Orchestra plan, and the portfolio's own LOG.md has no entry for this yet.
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).
