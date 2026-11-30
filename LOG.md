@@ -320,6 +320,12 @@ Claude created the **private** repo `IbrahimCart/streetball-moonshot` with the G
 - **Tested:** `npm test` 99/99. Electron screenshots show "Moonball" on the menu and HUD, `document.title` is "Moonball", and a close-up of the court reads MOONBALL.
 - Not yet on the live site; that needs a publish.
 
+### Follow-up: 'Coming soon'
+
+**Prompt:** "publish it but first make the 2v2 and 3v3 mode have coming soon instead of 'step 4'"
+
+- The 2v2 and 3v3 menu entries now say **Coming soon** (branch `step-3j-coming-soon`). Checked in Electron: the menu reads 2v2: Coming soon / 3v3: Coming soon.
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).
