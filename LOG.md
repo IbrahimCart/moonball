@@ -275,6 +275,23 @@ Claude created the **private** repo `IbrahimCart/streetball-moonshot` with the G
 
 **Not tested:** my real Elgato and Logitech.
 
+### Follow-up: "Still not listed", then the real cause
+
+- I said "Still not listed": after "Find my cameras" the dropdown showed only Default + the Elgato.
+- With my yes, Claude ran read-only Windows device queries. The Logitech is an **HD Pro Webcam C920** on Logitech's own old driver (1.4.40.0), and the Elgato is a **Game Capture HD60 S** capture card.
+- Claude's first guess (the C920 only shows through Windows' older DirectShow interface) was **wrong**. A test run that opened the default camera to unlock the list also **hung**; the default is the HD60 S, which stalls without an HDMI signal. Claude stopped it, removed the DirectShow switch, and added a watchdog so stuck test runs always quit.
+- **Real cause, found by logging:** Electron reports the page's origin as `app://game/` with a trailing slash, and my check compared it to `app://game`. So the game always told Electron "don't show camera names", and the list stayed hidden. That's a one-character bug. After the fix, the game lists all three cameras (HD60 S, C920, OBS Virtual Camera) without opening any. Microphones stay hidden.
+- **Also:**
+  - "Automatic" now picks the first **real webcam**, skipping capture cards and virtual cameras (`src/sim/cameraPick.js`, 5 tests). The picker labels them "(capture card)" / "(virtual camera)".
+  - Opening a camera has an 8-second limit, and a stream that answers late is closed.
+  - On a **website** (where the browser hides names until you allow the camera), hand mode opens the default first, then switches to the real webcam and closes the capture card.
+- I confirmed: **"camera works"**.
+- **Tested:**
+  - `npm test` 99/99.
+  - My real dropdown, with nothing opened: Automatic | Game Capture HD60 S (capture card) | HD Pro Webcam C920 | OBS Virtual Camera (virtual camera), "3 cameras found".
+  - Fake-camera checks: picking the Logitech asks for exactly it, and Automatic skips the capture card. In website mode it opened the default, switched to the C920, and closed the capture card.
+  - The hand-mode check passed. One run missed the fist pass, and two reruns caught it: a timing fluke in the test.
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).

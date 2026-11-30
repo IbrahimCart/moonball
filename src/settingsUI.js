@@ -6,6 +6,7 @@ import {
   bindKey, bindPad, keyLabel, padLabel, sanitizeSettings,
 } from './sim/settingsCore.js';
 import { firstPressed } from './sim/gamepad.js';
+import { cameraKind } from './sim/cameraPick.js';
 
 const el = (tag, props = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -156,8 +157,9 @@ export function makeSettingsUI({ settings, onChange, getRawPad, hands, listCamer
     const cam = el('select');
     const camNote = el('small', { class: 'cam-note' });
     const fillCams = () => {
-      cam.replaceChildren(el('option', { value: '', text: 'Default camera (Windows chooses)' }));
-      for (const c of cameras) cam.append(el('option', { value: c.deviceId, text: c.label }));
+      cam.replaceChildren(el('option', { value: '', text: 'Automatic (first real webcam)' }));
+      const tag = { capture: ' (capture card)', virtual: ' (virtual camera)', webcam: '' };
+      for (const c of cameras) cam.append(el('option', { value: c.deviceId, text: c.label + tag[cameraKind(c.label)] }));
       cam.value = cameras.some((c) => c.deviceId === settings.hands.deviceId) ? settings.hands.deviceId : '';
       camNote.textContent = camerasHidden
         ? 'Windows hides the camera names until a camera has been opened. Press "Find my cameras" (the camera turns on for a moment).'

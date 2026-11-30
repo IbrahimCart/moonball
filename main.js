@@ -88,20 +88,33 @@ function createWindow(settings) {
     });
     win.webContents.on('did-fail-load', (_e, code, desc, url) => console.log(`[smoke] load failed ${code} ${desc} ${url}`));
     // Optional: STREETBALL_SMOKE_JS runs in the page before the screenshot; STREETBALL_SMOKE_OUT names the file.
+    // A watchdog makes sure a stuck run always ends (and says where it got stuck).
+    let stage = 'loading page';
+    const limit = (Number(process.env.STREETBALL_SMOKE_WAIT) || 3000) + 30000;
+    setTimeout(() => {
+      console.log(`[smoke] TIMEOUT after ${Math.round(limit / 1000)} s, stuck at: ${stage}`);
+      app.exit(2);
+    }, limit).unref();
     win.webContents.once('did-finish-load', () => {
+      stage = 'waiting before the script';
       setTimeout(async () => {
         if (process.env.STREETBALL_SMOKE_JS) {
+          stage = 'running the script';
           await win.webContents.executeJavaScript(process.env.STREETBALL_SMOKE_JS);
+          stage = 'waiting after the script';
           const wait = Number(process.env.STREETBALL_SMOKE_WAIT) || 3000;
           await new Promise((r) => setTimeout(r, wait));
         }
+        stage = 'taking the screenshot';
         const img = await win.webContents.capturePage();
         const out = (process.env.STREETBALL_SMOKE_OUT || 'smoke').replace(/[^\w-]/g, '');
         await fs.writeFile(path.join(__dirname, `${out}.png`), img.toPNG());
+        stage = 'reading the HUD';
         const text = await win.webContents.executeJavaScript(
           '[document.getElementById("info").textContent, document.getElementById("fps")?.textContent].join(" | ")'
         );
         console.log(`[smoke] loaded OK; HUD says: ${text}`);
+        stage = 'quitting';
         app.quit();
       }, 4000);
     });
@@ -138,8 +151,13 @@ app.whenReady().then(async () => {
       (!details.mediaTypes || details.mediaTypes.every((t) => t === 'video'));
     callback(okMedia);
   });
-  ses.setPermissionCheckHandler((webContents, permission, requestingOrigin) => {
-    return permission === 'media' && requestingOrigin === APP_ORIGIN;
+  // (Electron passes the origin as "app://game/" with a trailing slash. This check also decides
+  // whether the page may see camera names, so it must say yes for video, and only video.)
+  ses.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) => {
+    const origin = String(requestingOrigin || '').replace(/\/$/, '');
+    const ok = permission === 'media' && origin === APP_ORIGIN && (!details?.mediaType || details.mediaType === 'video');
+    if (process.env.STREETBALL_DEBUG_PERMS) console.log(`[perm-check] ${permission} origin=${requestingOrigin} details=${JSON.stringify(details)} -> ${ok}`);
+    return ok;
   });
 
   // Block any request that is not to the app itself (no remote content).

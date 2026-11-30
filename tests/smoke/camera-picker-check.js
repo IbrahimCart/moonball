@@ -61,6 +61,14 @@
     await wait(200);
     log.push(`hand mode asked for: ${asked[0]}`);
     g.hands.disable();
+    // Automatic must skip the capture card and pick the Logitech
+    g.settings.hands.deviceId = '';
+    g.applySettings('hands.deviceId');
+    asked.length = 0;
+    await g.hands.enable();
+    await wait(200);
+    log.push(`Automatic asked for: ${asked[0]}`);
+    g.hands.disable();
     g.settings.hands.deviceId = '';
     g.applySettings('hands.deviceId');
     clearInterval(paint);

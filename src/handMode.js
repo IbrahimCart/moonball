@@ -7,6 +7,39 @@
 // The camera only starts when the player switches hand mode on, and stops when it's switched off.
 // Frames are never recorded or sent anywhere.
 import { makeHandInput, assignHands } from './sim/handInput.js';
+import { pickCamera } from './sim/cameraPick.js';
+
+const OPEN_TIMEOUT_MS = 8000;
+/**
+ * getUserMedia with a time limit: some devices (e.g. a capture card with no signal) can stall when
+ * opened. If it answers after we gave up, that late stream is stopped at once.
+ */
+function openWithTimeout(constraints) {
+  return new Promise((resolve, reject) => {
+    let done = false;
+    const timer = setTimeout(() => {
+      done = true;
+      const e = new Error('timeout');
+      e.name = 'TimeoutError';
+      reject(e);
+    }, OPEN_TIMEOUT_MS);
+    navigator.mediaDevices.getUserMedia(constraints).then(
+      (s) => {
+        if (done) s.getTracks().forEach((t) => t.stop());
+        else {
+          clearTimeout(timer);
+          resolve(s);
+        }
+      },
+      (err) => {
+        if (!done) {
+          clearTimeout(timer);
+          reject(err);
+        }
+      }
+    );
+  });
+}
 
 // Index pairs that draw the hand skeleton (Air Orchestra).
 export const HAND_CONNECTIONS = [
@@ -28,7 +61,7 @@ export async function listCameras({ unlock = false } = {}) {
   let hidden = devices.length === 0 || devices.some((d) => !d.deviceId || !d.label);
   if (hidden && unlock && navigator.mediaDevices.getUserMedia) {
     try {
-      const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      const s = await openWithTimeout({ video: true, audio: false });
       s.getTracks().forEach((t) => t.stop());
     } catch {
       // permission refused / no camera: the list stays hidden
@@ -40,23 +73,45 @@ export async function listCameras({ unlock = false } = {}) {
   return { cameras, hidden };
 }
 
-// Ask for the camera. Throws with a readable message. (Air Orchestra, plus picking a device)
-async function startCamera(video, deviceId) {
+// Ask for the camera. Throws with a readable message. (Air Orchestra, plus picking a device:
+// the one chosen in Settings, else "Automatic" = the first real webcam, not a capture card or a
+// virtual camera; see sim/cameraPick.js)
+async function startCamera(video, chosenId) {
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new Error('This browser cannot use a camera here. Use HTTPS or localhost.');
   }
+  const { cameras, hidden } = await listCameras().catch(() => ({ cameras: [], hidden: true }));
+  const deviceId = pickCamera(cameras, chosenId);
   const size = { width: { ideal: 640 }, height: { ideal: 480 } };
   const want = deviceId ? { ...size, deviceId: { exact: deviceId } } : { ...size, facingMode: 'user' };
   let stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: want, audio: false });
+    stream = await openWithTimeout({ video: want, audio: false });
   } catch (err) {
     // the chosen camera is gone (unplugged)? fall back to the default one
     if (deviceId && (err.name === 'OverconstrainedError' || err.name === 'NotFoundError')) return startCamera(video, '');
+    if (err.name === 'TimeoutError') throw new Error('The camera did not respond. If it is a capture card or virtual camera, pick your webcam in Settings > Hand camera.');
     if (err.name === 'NotAllowedError') throw new Error('Camera permission was denied. Allow the camera (also in Windows camera privacy settings) and try again.');
     if (err.name === 'NotFoundError' || err.name === 'OverconstrainedError') throw new Error('No camera was found. Is a webcam connected?');
     if (err.name === 'NotReadableError') throw new Error('The camera is busy. Close other apps using it (Zoom, Teams, Discord, Camera) and try again.');
     throw new Error(`Could not open the camera: ${err.message}`);
+  }
+  // In a browser the camera list is hidden until the camera is allowed, so the first open had to
+  // take the browser's default (which may be a capture card or virtual camera). Now that the list
+  // is visible, switch to the right camera if the default wasn't it.
+  if (hidden) {
+    const after = await listCameras().catch(() => ({ cameras: [] }));
+    const best = pickCamera(after.cameras, chosenId);
+    const current = stream.getVideoTracks()[0]?.getSettings?.().deviceId;
+    if (best && best !== current) {
+      try {
+        const better = await openWithTimeout({ video: { ...size, deviceId: { exact: best } }, audio: false });
+        stream.getTracks().forEach((t) => t.stop());
+        stream = better;
+      } catch {
+        // keep the camera we already have
+      }
+    }
   }
   video.srcObject = stream;
   await video.play();
