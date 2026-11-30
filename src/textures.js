@@ -200,7 +200,7 @@ export function makeCourtTextures(size = 2048) {
   pc.font = `900 ${0.62 * ppm}px "Segoe UI", system-ui, sans-serif`;
   pc.textAlign = 'center';
   pc.textBaseline = 'middle';
-  pc.fillText('MOONSHOT', X(0), Z(COURT.halfLineZ - 0.75));
+  pc.fillText('MOONBALL', X(0), Z(COURT.halfLineZ - 0.75));
   pc.restore();
 
   // wear: knock holes out of the paint, more where players run (key, top of arc)
