@@ -6,3 +6,4 @@ smoke*.png
 .userdata/
 .DS_Store
 Thumbs.db
+.publish/
