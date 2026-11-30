@@ -172,6 +172,28 @@ Claude created the **private** repo `IbrahimCart/streetball-moonshot` with the G
 
 **Not tested:** a real controller, how the moves and boost feel at full speed, and choosing menu items with a real keyboard or controller (only screenshots and scripted starts).
 
+## 2026-11-29: Web version (branch `step-3f-web-build`)
+
+**Prompt:** "can this be turned into something that can be played on a website?" Claude explained the options (itch.io, Netlify/Cloudflare Pages; GitHub Pages needs a public repo on a free account), and I said "yes" to building and testing it locally first, with nothing uploaded.
+
+(Before this I said "Push this branch", and `step-3e-moves-menu-machine` was pushed to the private repo.)
+
+**What happened:**
+- `scripts/build-web.mjs` (`npm run build:web`) builds a self-contained `web/` folder with no new packages:
+  - It copies `index.html`, the game code, and only the 4 Three.js files the game uses (plus Three.js's MIT licence) into `web/vendor/three/`.
+  - It points the import map at them and recomputes the import map's SHA-256 hash in the security policy, so the page keeps the same strict rules.
+  - It never deletes anything, and stops if `index.html`'s own hash doesn't match.
+  - The result is 2.34 MB.
+- `npm run serve:web` serves it on 127.0.0.1:8001, reachable only from this PC.
+- A dev-only switch (`STREETBALL_PAGE=web/index.html`) lets the scripted checks load the web build in the game window at full speed. The installed app ignores it.
+
+**Tested (seen myself):**
+- **In the Claude Browser pane (a real browser tab):** the menu loads with no console errors, clicking Freestyle starts it, and an arrow key started a crossover. Q switched quality and saved it to the browser's storage, and Esc returned to the menu. The pane was hidden, so it ran at about 4 fps; that tells me nothing about speed in a normal browser.
+- **The web build's files at full speed (the game window loading `web/index.html`):** confirmed it used the copied Three.js files. Machine pass caught, ball within 9 cm of the palm, boost 4.60 → 6.14 m/s, hand switches, fake-controller run, and the perfect three went in. One run was throttled to 3 fps (probably the window was hidden) and gave junk numbers; two reruns at 250 fps passed.
+- `npm test` 78/78. The normal desktop page still loads with its desktop bridge.
+
+**Not tested:** frame rate in a normal visible browser, Firefox/Safari, phones (there are no touch controls), and any real hosting site, since nothing has been uploaded.
+
 ## Credits
 
 - Hand-tracking code (`src/hands.js`, `src/gestures.js`) will be adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`, branch `feature/level1-camera-audio`) in step 6.

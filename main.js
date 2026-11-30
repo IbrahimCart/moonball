@@ -104,7 +104,11 @@ function createWindow(settings) {
     });
   }
 
-  win.loadURL(`${APP_ORIGIN}/index.html`);
+  // Dev only: STREETBALL_PAGE=web/index.html loads the web build (npm run build:web) instead,
+  // so the scripted smoke checks can test it at full speed. Ignored in the installed app.
+  const devPage = !app.isPackaged && process.env.STREETBALL_PAGE;
+  const page = devPage && /^[\w/-]+\.html$/.test(devPage) && !devPage.includes('..') ? devPage : 'index.html';
+  win.loadURL(`${APP_ORIGIN}/${page}`);
 }
 
 app.whenReady().then(async () => {

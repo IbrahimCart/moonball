@@ -54,6 +54,17 @@ npm run serve      # same game in Chrome at http://localhost:8000/
 npm test           # unit tests, no browser needed
 ```
 
+## Web version
+
+The same game can run on a website. Build a self-contained folder and try it locally:
+
+```powershell
+npm run build:web    # copies the game and the Three.js files it uses into web\ (about 2.3 MB)
+npm run serve:web    # then open http://localhost:8001/  (only reachable from this PC)
+```
+
+To publish, upload the contents of `web\` to a static host (itch.io as an HTML game, Netlify, Cloudflare Pages...). In the browser, settings are kept in the browser's own storage, and keyboard and controller both work. Anyone who can open the page can also read the game's code.
+
 ## Planned
 
 - 2v2 and 3v3 with AI teammates you give orders to (step 4), the Moon court and crowd (step 5).
