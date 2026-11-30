@@ -1,0 +1,54 @@
+// HTML overlay: score, shot meter next to the player, and short messages.
+import * as THREE from 'three';
+import { METER } from './sim/shooting.js';
+
+export function makeHud() {
+  const score = document.getElementById('score');
+  const meter = document.getElementById('meter');
+  const fill = meter.querySelector('.fill');
+  const zone = meter.querySelector('.zone');
+  const good = meter.querySelector('.good');
+  const toast = document.getElementById('toast');
+
+  // place the green and white zones on the meter (bottom = 0, top = METER.max)
+  const pct = (v) => `${(v / METER.max) * 100}%`;
+  zone.style.bottom = pct(METER.sweet - METER.perfectHalf);
+  zone.style.height = pct(METER.perfectHalf * 2);
+  good.style.bottom = pct(METER.sweet - METER.goodHalf);
+  good.style.height = pct(METER.goodHalf * 2);
+
+  let toastTimer = 0;
+  const v = new THREE.Vector3();
+
+  return {
+    setScore(points, made, attempts) {
+      score.innerHTML = `<b>${points}</b><span>PTS</span><small>${made}/${attempts} FG</small>`;
+    },
+    /** @param value meter value or null to hide; @param anchor world position to sit next to */
+    setMeter(value, anchor, camera) {
+      if (value == null) {
+        meter.classList.remove('on');
+        return;
+      }
+      meter.classList.add('on');
+      fill.style.height = pct(Math.min(value, METER.max));
+      const inGreen = Math.abs(value - METER.sweet) <= METER.perfectHalf;
+      fill.classList.toggle('green', inGreen);
+      v.copy(anchor).project(camera);
+      const x = (v.x * 0.5 + 0.5) * window.innerWidth;
+      const y = (-v.y * 0.5 + 0.5) * window.innerHeight;
+      meter.style.transform = `translate(${Math.round(x + 46)}px, ${Math.round(y - 60)}px)`;
+    },
+    flash(text, kind = '') {
+      toast.textContent = text;
+      toast.className = `on ${kind}`;
+      toastTimer = 1.6;
+    },
+    update(dt) {
+      if (toastTimer > 0) {
+        toastTimer -= dt;
+        if (toastTimer <= 0) toast.className = '';
+      }
+    },
+  };
+}

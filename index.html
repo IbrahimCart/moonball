@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-HNDSIGk2fxSqNke9Z7YWo+JAMCp0ejPlpKYE2OVSH+U='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' blob:; worker-src 'self' blob:">
+  <title>Streetball Moonshot</title>
+  <link rel="stylesheet" href="./src/style.css">
+  <script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/","@mediapipe/tasks-vision":"./vendor/mediapipe/tasks-vision/vision_bundle.mjs"}}</script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="hud">
+    <div id="title">Streetball Moonshot</div>
+    <div id="info"></div>
+  </div>
+  <div id="topright">
+    <span id="fps">-- fps</span>
+    <button id="handsBtn" type="button" title="Hand gesture control (H)">Hands: Off</button>
+    <button id="qualityBtn" type="button" title="Toggle quality (Q)">Quality: High</button>
+  </div>
+  <div id="score"></div>
+  <div id="meter"><div class="good"></div><div class="zone"></div><div class="fill"></div></div>
+  <div id="toast"></div>
+  <div id="help">WASD move · Shift sprint · hold Space to shoot · arrow keys = right-stick moves · C crossover · B behind the back · E ball machine · Esc menu · V camera · Q quality · F fullscreen</div>
+  <div id="hands">
+    <video playsinline muted></video>
+    <canvas></canvas>
+    <div class="status">Hand mode is off</div>
+  </div>
+  <div id="menu" class="on">
+    <div class="panel">
+      <h1>Streetball <span>Moonshot</span></h1>
+      <p class="sub">Choose a mode</p>
+      <button type="button" data-mode="freestyle"><b>Freestyle</b><small>Dribble and shoot around. Ball machine passes you the ball.</small></button>
+      <button type="button" data-mode="2v2" disabled><b>2v2</b><small>Coming in step 4</small></button>
+      <button type="button" data-mode="3v3" disabled><b>3v3</b><small>Coming in step 4</small></button>
+      <button type="button" data-action="settings"><b>Settings</b><small>Controls, controller, hand camera, graphics, game camera</small></button>
+      <p class="keys">Arrow keys / D-pad to choose · Enter / A to select · Esc / Menu button to come back here</p>
+    </div>
+  </div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

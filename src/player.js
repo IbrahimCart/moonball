@@ -1,0 +1,287 @@
+// The player you control: movement, dribbling, the charge-and-release jump shot, picking up rebounds.
+import * as THREE from 'three';
+import { COURT } from './courtDims.js';
+import { makeAstronaut } from './astronaut.js';
+import { makeAnimator } from './animator.js';
+import { BALL_RADIUS, launchBall } from './sim/ballPhysics.js';
+import { METER, meterValue, planShot, isThreePointer } from './sim/shooting.js';
+import { MOVES, moveBall, movePose, moveSpeedScale, classifyFlick } from './sim/moves.js';
+
+const JOG = 4.6; // m/s
+const SPRINT = 7.0;
+const ACCEL = 18;
+const PICKUP_RANGE = 0.85;
+const BODY_RADIUS = 0.35;
+// speed boost when you keep running straight out of a dribble move
+const BOOST_SPEED = 0.35; // +35% top speed at full boost
+const BOOST_TIME = 0.9; // seconds to fade out
+const smooth = (t) => t * t * (3 - 2 * t);
+
+export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
+  const rig = makeAstronaut(look);
+  scene.add(rig.root);
+  const anim = makeAnimator(rig);
+
+  const p = {
+    rig,
+    anim,
+    justReleased: false,
+    pos: new THREE.Vector3(0, 0, 2.5),
+    vel: new THREE.Vector3(),
+    facing: Math.PI, // radians around y; PI = facing -z (toward the hoop)
+    hasBall: true,
+    shooting,
+    // shot state
+    charging: false,
+    chargeTime: 0,
+    sprintAtStart: false,
+    jump: 0,
+    jumpVel: 0,
+    dribblePhase: 0,
+    hand: 1, // dribbling hand: 1 = right, -1 = left
+    move: null, // active dribble move: {kind, t, from, y0, startFacing}
+    boost: 0, // 0..1 speed boost after a move
+    lastShot: null,
+    pickupCooldown: 0,
+    catchRange: PICKUP_RANGE, // widened briefly for passes from the ball machine
+    faceRim: true, // turn to face the rim when standing still (Settings > Gameplay)
+  };
+
+  const handWorld = new THREE.Vector3();
+  const handFor = (h) => (h > 0 ? rig.armR.hand : rig.armL.hand);
+
+  /**
+   * @param input {forward, right, sprint, shootDown, shootUp}  forward/right in camera space, -1..1
+   * @param camYaw  camera yaw so movement is relative to the view
+   */
+  p.update = (dt, input, camYaw, ball, events) => {
+    // ----- movement -----
+    const planted = p.charging || p.jump > 0;
+    let wish = new THREE.Vector3();
+    if (!planted) {
+      const fwd = new THREE.Vector3(-Math.sin(camYaw), 0, -Math.cos(camYaw));
+      const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+      wish.addScaledVector(fwd, input.forward).addScaledVector(right, input.right);
+      if (wish.lengthSq() > 1) wish.normalize();
+      wish.multiplyScalar((input.sprint ? SPRINT : JOG) * (1 + BOOST_SPEED * p.boost));
+      if (p.move) {
+        // dribble move: slow down to sell it, then burst (sideways or forward)
+        const m = MOVES[p.move.kind];
+        p.move.t = Math.min(1, p.move.t + dt / m.duration);
+        wish.multiplyScalar(moveSpeedScale(p.move.kind, p.move.t));
+        if (m.spin) {
+          // turn a full circle toward the ball hand (turning right = facing angle going down)
+          p.facing = p.move.startFacing - p.move.from * 2 * Math.PI * smooth(p.move.t);
+        }
+        if (p.move.t >= m.burstAt) {
+          const env = Math.sin((Math.PI * (p.move.t - m.burstAt)) / (1 - m.burstAt));
+          if (m.burstDir === 'forward') {
+            wish.x += Math.sin(p.facing) * m.burst * env;
+            wish.z += Math.cos(p.facing) * m.burst * env;
+          } else {
+            const side = m.burstDir === 'same' ? p.move.from : -p.move.from;
+            // the player's right is (-cos f, sin f)
+            wish.x += -Math.cos(p.facing) * side * m.burst * env;
+            wish.z += Math.sin(p.facing) * side * m.burst * env;
+          }
+        }
+      }
+    }
+    p.boost = Math.max(0, p.boost - dt / BOOST_TIME);
+    const dv = wish.sub(p.vel);
+    const maxDv = ACCEL * dt * (planted ? 1.6 : 1) * (1 + p.boost);
+    if (dv.length() > maxDv) dv.setLength(maxDv);
+    p.vel.add(dv);
+    p.pos.addScaledVector(p.vel, dt);
+
+    // stay inside the fence and out of the hoop pole
+    const lim = COURT.fenceX - BODY_RADIUS;
+    p.pos.x = THREE.MathUtils.clamp(p.pos.x, -lim, lim);
+    p.pos.z = THREE.MathUtils.clamp(p.pos.z, COURT.fenceBackZ + BODY_RADIUS, COURT.fenceFrontZ - BODY_RADIUS);
+    const poleZ = COURT.baselineZ - 1.0;
+    const toPole = new THREE.Vector2(p.pos.x, p.pos.z - poleZ);
+    if (toPole.length() < BODY_RADIUS + 0.15) {
+      toPole.setLength(BODY_RADIUS + 0.15);
+      p.pos.x = toPole.x;
+      p.pos.z = poleZ + toPole.y;
+    }
+
+    const speed = Math.hypot(p.vel.x, p.vel.z);
+    // face movement direction; face the hoop while shooting
+    let targetFacing = p.facing;
+    let turnRate = 12;
+    const towardRim = Math.atan2(0 - p.pos.x, COURT.hoopZ - p.pos.z);
+    if (planted && p.hasBall) targetFacing = towardRim;
+    // (facing is held during a dribble move so its sideways burst doesn't spin the player)
+    else if (speed > 0.4 && !p.move) targetFacing = Math.atan2(p.vel.x, p.vel.z);
+    else if (p.faceRim && !p.move && speed <= 0.4) {
+      // stopped: square up to the rim (a little slower, so it reads as a turn, not a snap)
+      targetFacing = towardRim;
+      turnRate = 7;
+    }
+    let dF = targetFacing - p.facing;
+    dF = Math.atan2(Math.sin(dF), Math.cos(dF));
+    p.facing += dF * Math.min(1, dt * turnRate);
+
+    // ----- dribble moves -----
+    // C / LB = crossover, B / RB = behind the back; a right-stick flick (or arrow key) picks the
+    // move from its direction relative to the player and the ball hand (see classifyFlick)
+    let wantMove = input.crossover ? 'cross' : input.behindBack ? 'btb' : null;
+    if (!wantMove && input.flick) {
+      // flick is camera-relative like the left stick: turn it into the player's own frame
+      const fx = -Math.sin(camYaw) * input.flick.forward + Math.cos(camYaw) * input.flick.right;
+      const fz = -Math.cos(camYaw) * input.flick.forward - Math.sin(camYaw) * input.flick.right;
+      const fwdLocal = fx * Math.sin(p.facing) + fz * Math.cos(p.facing);
+      const rightLocal = -fx * Math.cos(p.facing) + fz * Math.sin(p.facing);
+      wantMove = classifyFlick(rightLocal, fwdLocal, p.hand);
+    }
+    if (wantMove && p.hasBall && !p.charging && p.jump === 0 && !p.move) {
+      p.move = { kind: wantMove, t: 0, from: p.hand, y0: ball.p.y, startFacing: p.facing };
+      events.push({ type: 'move', kind: wantMove });
+    }
+
+    // ----- shooting -----
+    if (p.hasBall && input.shootDown && !p.charging && p.jump === 0) {
+      p.move = null; // a shot cancels a dribble move
+      p.charging = true;
+      p.chargeTime = 0;
+      p.sprintAtStart = speed > JOG + 0.5;
+    }
+    let releasedNow = false;
+    if (p.charging) {
+      p.chargeTime += dt;
+      const m = meterValue(p.chargeTime);
+      if (input.shootUp || m >= METER.max) releasedNow = true;
+    }
+
+    // jump physics (visual)
+    if (p.jump > 0 || p.jumpVel > 0) {
+      p.jumpVel -= 9.81 * dt;
+      p.jump = Math.max(0, p.jump + p.jumpVel * dt);
+      if (p.jump === 0) p.jumpVel = 0;
+    }
+
+    // ----- pose and place the model -----
+    rig.root.position.copy(p.pos);
+    rig.root.rotation.y = p.facing;
+    anim.update(dt, {
+      vel: p.vel,
+      facing: p.facing,
+      hasBall: p.hasBall,
+      dribble: p.hasBall && !p.charging,
+      hand: p.move ? p.move.from : p.hand,
+      moveFrom: p.move ? p.move.from : p.hand,
+      move: p.move && p.hasBall ? movePose(p.move.kind, p.move.t) : null,
+      ballY: ball.p.y,
+      charging: p.charging,
+      chargeTime: p.chargeTime,
+      meter: p.charging ? meterValue(p.chargeTime) : 0,
+      released: p.justReleased,
+      jump: p.jump,
+    });
+    p.justReleased = false;
+    rig.root.updateMatrixWorld(true);
+
+    // ----- ball while held -----
+    if (p.hasBall) {
+      if (p.charging) {
+        // ball rises from chest to above the head as the meter fills
+        const t = Math.min(1, meterValue(p.chargeTime));
+        const fwd = 0.28 - t * 0.12;
+        ball.p.x = p.pos.x + Math.sin(p.facing) * fwd;
+        ball.p.z = p.pos.z + Math.cos(p.facing) * fwd;
+        ball.p.y = (1.35 - anim.drop + t * 1.0) * rig.height + p.jump; // follows the dip and rise
+      } else {
+        // dribble: the ball stays under the dribbling hand (its real position after posing), touches
+        // the palm at the top of each bounce, and is pushed slightly ahead when running
+        const prevY = ball.p.y;
+        const palm = (h) => {
+          handFor(h).getWorldPosition(handWorld);
+          return { x: handWorld.x, y: handWorld.y - BALL_RADIUS * 0.85, z: handWorld.z };
+        };
+        if (p.move) {
+          // keyframed move (see sim/moves.js); t was advanced in the movement step. The path is
+          // blended with the real hands at the start and end so the ball leaves and lands in a palm.
+          const m = MOVES[p.move.kind];
+          const endHand = m.switches ? -p.move.from : p.move.from;
+          const hp = palm(p.move.t < 0.5 ? p.move.from : endHand);
+          const b = moveBall(p.move.kind, p.move.t, p.move.from, p.move.y0, palm(endHand).y);
+          const px = p.pos.x - Math.cos(p.facing) * b.lateral + Math.sin(p.facing) * b.ahead;
+          const pz = p.pos.z + Math.sin(p.facing) * b.lateral + Math.cos(p.facing) * b.ahead;
+          const k = smooth(Math.min(1, p.move.t / 0.15, (1 - p.move.t) / 0.15));
+          ball.p.x = hp.x + (px - hp.x) * k;
+          ball.p.z = hp.z + (pz - hp.z) * k;
+          ball.p.y = b.y;
+          if (p.move.t >= 1) {
+            p.hand = endHand;
+            if (m.spin) p.facing = p.move.startFacing;
+            p.move = null;
+            p.dribblePhase = 0; // at the top of the bounce, in the hand
+            // keep running out of the move = speed boost
+            if (Math.hypot(input.forward, input.right) > 0.3) p.boost = 1;
+          }
+        } else {
+          p.dribblePhase += dt * (2.2 + speed * 0.35) * Math.PI;
+          const hp = palm(p.hand);
+          const c = Math.abs(Math.cos(p.dribblePhase)); // 1 at the hand, 0 on the floor
+          const lead = (1 - c) * 0.09; // the bounce lands a little ahead when moving
+          ball.p.x = hp.x + p.vel.x * lead;
+          ball.p.z = hp.z + p.vel.z * lead;
+          ball.p.y = BALL_RADIUS + (hp.y - BALL_RADIUS) * c;
+        }
+        if (prevY > BALL_RADIUS + 0.05 && ball.p.y <= BALL_RADIUS + 0.05) events.push({ type: 'dribble' });
+      }
+      ball.v.x = p.vel.x;
+      ball.v.y = 0;
+      ball.v.z = p.vel.z;
+    }
+
+    // ----- release -----
+    if (releasedNow) {
+      // hand mode reports the release a little late; take that delay off so timing feels the same
+      const m = meterValue(Math.max(0, p.chargeTime - (input.shootUp ? input.shootLag || 0 : 0)));
+      p.charging = false;
+      p.justReleased = true; // the animator starts the follow-through next frame
+      p.jumpVel = 3.0; // ~0.45 m jump
+      p.jump = 0.001;
+      rig.armR.hand.getWorldPosition(handWorld);
+      const from = { x: ball.p.x, y: Math.max(ball.p.y, handWorld.y), z: ball.p.z };
+      const shot = planShot(from, m, { shooting: p.shooting, moving: p.sprintAtStart });
+      shot.points = isThreePointer(p.pos.x, p.pos.z) ? 3 : 2; // judged by the feet, not the ball
+      if (shot.velocity) {
+        launchBall(ball, from, shot.velocity);
+        // a little backspin feel: carry some of the player's momentum
+        ball.v.x += p.vel.x * 0.15;
+        ball.v.z += p.vel.z * 0.15;
+      }
+      p.hasBall = false;
+      p.pickupCooldown = 0.6;
+      p.lastShot = { ...shot, meter: m, feet: { x: p.pos.x, z: p.pos.z } };
+      events.push({ type: 'shot', shot: p.lastShot });
+    }
+
+    // ----- pick up a loose ball -----
+    p.pickupCooldown = Math.max(0, p.pickupCooldown - dt);
+    if (!p.hasBall && p.pickupCooldown === 0) {
+      const dx = ball.p.x - p.pos.x;
+      const dz = ball.p.z - p.pos.z;
+      if (Math.hypot(dx, dz) < p.catchRange && ball.p.y < 1.9) {
+        p.hasBall = true;
+        p.dribblePhase = 0;
+        p.catchRange = PICKUP_RANGE;
+        events.push({ type: 'pickup' });
+      }
+    }
+  };
+
+  /** meter value while charging (for the HUD), or null */
+  p.meter = () => (p.charging ? meterValue(p.chargeTime) : null);
+
+  p.placeAt = (x, z, facing = Math.PI) => {
+    p.pos.set(x, 0, z);
+    p.vel.set(0, 0, 0);
+    p.facing = facing;
+  };
+
+  return p;
+}

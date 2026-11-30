@@ -1,0 +1,5 @@
+{
+  "type": "module",
+  "private": true,
+  "description": "Marks src/ as ES modules so Node unit tests can import the game logic directly."
+}
