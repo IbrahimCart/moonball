@@ -263,6 +263,18 @@ Claude created the **private** repo `IbrahimCart/streetball-moonshot` with the G
 
 **Not tested:** my real webcam (why mine showed black is still unknown until I try the new status line and picker), a real controller in the settings screen, and choosing camera names (Windows only shows them after the camera has been allowed once).
 
+### Follow-up: the Logitech camera didn't appear in the picker
+
+**Prompt:** "its detecting my elgato as a camera but not seeing my logitech camera that i also have connected"
+
+- **Cause:** browsers hide the real camera list until a camera has been opened on the page. Claude listed the cameras in the game without switching any camera on, and it saw exactly one nameless camera with no ID. So the picker could only offer the default, which on my PC is the Elgato.
+- **Fix:** Settings > Hand camera has a **"Find my cameras"** button. It opens the camera for a moment (only when I press it), stops it right away, and re-reads the list with names. A note explains when the list is hidden and how many cameras were found. If hand mode is already on, the full list shows straight away. Nameless entries are no longer listed.
+- **Tested with a fake camera list (not my cameras):** before, only "Default camera" plus the hidden-list note. After Find, "Elgato Cam Link 4K" and "Logitech BRIO" appeared ("2 cameras found"). Picking the Logitech saved it, and hand mode then asked for exactly that camera (`deviceId: exact`).
+- My first run of that test hung because the fake camera's picture never changed, so it sent no frames. I fixed the test.
+- `npm test` 94/94.
+
+**Not tested:** my real Elgato and Logitech.
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).

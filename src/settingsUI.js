@@ -45,6 +45,7 @@ export function makeSettingsUI({ settings, onChange, getRawPad, hands, listCamer
   let tab = 'keys';
   let capture = null; // { kind: 'key'|'pad', action, button, waitRelease, until }
   let cameras = [];
+  let camerasHidden = true;
 
   const tabBar = el('div', { class: 'tabs', role: 'tablist' });
   const body = el('div', { class: 'body' });
@@ -153,21 +154,37 @@ export function makeSettingsUI({ settings, onChange, getRawPad, hands, listCamer
   function buildHands() {
     const status = el('p', { class: 'status-line', 'data-live': 'hands' });
     const cam = el('select');
+    const camNote = el('small', { class: 'cam-note' });
     const fillCams = () => {
       cam.replaceChildren(el('option', { value: '', text: 'Default camera (Windows chooses)' }));
       for (const c of cameras) cam.append(el('option', { value: c.deviceId, text: c.label }));
       cam.value = cameras.some((c) => c.deviceId === settings.hands.deviceId) ? settings.hands.deviceId : '';
+      camNote.textContent = camerasHidden
+        ? 'Windows hides the camera names until a camera has been opened. Press "Find my cameras" (the camera turns on for a moment).'
+        : `${cameras.length} camera${cameras.length === 1 ? '' : 's'} found.`;
     };
     fillCams();
     cam.addEventListener('change', () => {
       settings.hands.deviceId = cam.value;
       changed('hands.deviceId');
     });
-    const refresh = async () => {
-      cameras = await listCameras().catch(() => []);
+    const refresh = async (unlock = false) => {
+      const r = await listCameras({ unlock }).catch(() => ({ cameras: [], hidden: true }));
+      cameras = r.cameras;
+      camerasHidden = r.hidden;
       fillCams();
     };
-    refresh();
+    refresh(false);
+    const findBtn = el('button', {
+      type: 'button',
+      class: 'act',
+      text: 'Find my cameras',
+      onclick: async () => {
+        findBtn.textContent = 'Looking...';
+        await refresh(true);
+        findBtn.textContent = 'Find my cameras';
+      },
+    });
     return [
       el('p', { class: 'intro', text: 'The camera is only used while hand mode is on. Nothing is recorded or sent anywhere.' }),
       status,
@@ -176,7 +193,8 @@ export function makeSettingsUI({ settings, onChange, getRawPad, hands, listCamer
         await hands.toggle();
         rebuild();
       }),
-      row('Camera', el('div', { class: 'pair' }, cam, el('button', { type: 'button', class: 'act', text: 'Refresh list', onclick: refresh })), 'Names appear after the camera has been allowed once'),
+      row('Camera', el('div', { class: 'pair' }, cam, findBtn), 'Pick the webcam that should watch your hands'),
+      camNote,
       toggle('Mirror the preview', 'hands.mirror', 'Like a mirror (your left hand shows on the left)'),
       toggle('Show the camera preview', 'hands.preview', 'Off = just the status line'),
       button('Left-hand centre', 'Re-centre now', () => hands.recenter(), 'Hold your left hand still for a second after pressing'),

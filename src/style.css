@@ -273,6 +273,7 @@ html, body {
 #settings button.bind.capturing { border-color: #ffb35c; color: #ffb35c; }
 #settings select { max-width: 280px; }
 #settings .pair { display: flex; gap: 8px; align-items: center; }
+#settings .cam-note { display: block; margin: -2px 0 6px; font-size: 11px; color: #ffd38a; }
 #settings .range { display: flex; align-items: center; gap: 10px; }
 #settings .range input { width: 180px; accent-color: #ffb35c; }
 #settings .range output { min-width: 110px; font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }

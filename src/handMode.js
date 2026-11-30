@@ -15,11 +15,29 @@ export const HAND_CONNECTIONS = [
 ];
 const MODEL_URL = new URL('./vendor/mediapipe/hand_landmarker.task', document.baseURI).href;
 
-/** List the cameras the system has: [{deviceId, label}]. Labels can be blank until the camera was allowed once. */
-export async function listCameras() {
-  if (!navigator.mediaDevices?.enumerateDevices) return [];
-  const devices = await navigator.mediaDevices.enumerateDevices();
-  return devices.filter((d) => d.kind === 'videoinput').map((d, i) => ({ deviceId: d.deviceId, label: d.label || `Camera ${i + 1}` }));
+/**
+ * List the cameras: { cameras: [{deviceId, label}], hidden }.
+ * Browsers hide the real list (one nameless entry, no ID) until a camera has been opened once on
+ * this page. With `unlock: true` (only when the player presses "Find my cameras") the camera is
+ * switched on for a moment to unlock the list, then straight off again. Nothing is recorded.
+ */
+export async function listCameras({ unlock = false } = {}) {
+  if (!navigator.mediaDevices?.enumerateDevices) return { cameras: [], hidden: false };
+  const read = async () => (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+  let devices = await read();
+  let hidden = devices.length === 0 || devices.some((d) => !d.deviceId || !d.label);
+  if (hidden && unlock && navigator.mediaDevices.getUserMedia) {
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      s.getTracks().forEach((t) => t.stop());
+    } catch {
+      // permission refused / no camera: the list stays hidden
+    }
+    devices = await read();
+    hidden = devices.length === 0 || devices.some((d) => !d.deviceId || !d.label);
+  }
+  const cameras = devices.filter((d) => d.deviceId).map((d, i) => ({ deviceId: d.deviceId, label: d.label || `Camera ${i + 1}` }));
+  return { cameras, hidden };
 }
 
 // Ask for the camera. Throws with a readable message. (Air Orchestra, plus picking a device)
