@@ -5,17 +5,19 @@ const { app, BrowserWindow, protocol, session, ipcMain } = require('electron');
 const path = require('path');
 const fs = require('fs/promises');
 const { resolveAppPath, APP_HOST } = require('./app-path');
-const { parseSettings, sanitizeSettings } = require('./settings-core');
+const { loadSettingsCore } = require('./settings-core');
 
 // During development (`npm start`), keep Electron's data folder inside the project
 // instead of %AppData%. The installed game uses the normal per-user folder.
 if (!app.isPackaged) {
-  app.setPath('userData', path.join(__dirname, '.userdata'));
+  // scripted smoke checks get their own folder so they never change the owner's settings
+  app.setPath('userData', path.join(__dirname, '.userdata', process.env.STREETBALL_SMOKE ? 'smoke' : ''));
 }
 
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 
 async function loadSettings() {
+  const { parseSettings } = await loadSettingsCore();
   try {
     return parseSettings(await fs.readFile(settingsFile(), 'utf8'));
   } catch {
@@ -24,6 +26,7 @@ async function loadSettings() {
 }
 
 async function saveSettings(input) {
+  const { sanitizeSettings } = await loadSettingsCore();
   const clean = sanitizeSettings(input);
   await fs.mkdir(path.dirname(settingsFile()), { recursive: true });
   await fs.writeFile(settingsFile(), JSON.stringify(clean, null, 2), 'utf8');
@@ -56,7 +59,7 @@ function createWindow(settings) {
   const win = new BrowserWindow({
     width: 1280,
     height: 720,
-    fullscreen: Boolean(settings.fullscreen),
+    fullscreen: Boolean(settings.graphics?.fullscreen),
     minWidth: 800,
     minHeight: 450,
     backgroundColor: '#0b0d14',

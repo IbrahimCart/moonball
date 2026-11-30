@@ -1,9 +1,12 @@
-// Main menu, then Freestyle: one astronaut, dribble moves, shooting, ball physics, scoring and a
-// ball machine that passes you the ball. (2v2 / 3v3 come in step 4.)
+// Main menu, then Freestyle: one astronaut, dribble moves, shooting, ball physics, scoring, a ball
+// machine that passes you the ball, optional hand mode, and a settings screen where everything can
+// be changed (keys, controller buttons, hand camera, graphics, game camera, gameplay).
+// (2v2 / 3v3 come in step 4.)
 import * as THREE from 'three';
 import { makeMenu } from './menu.js';
 import { makeBallMachine } from './ballMachine.js';
-import { makeHandMode } from './handMode.js';
+import { makeHandMode, listCameras } from './handMode.js';
+import { makeSettingsUI } from './settingsUI.js';
 import { buildEnvironment } from './environment.js';
 import { makeCameraRig } from './camera.js';
 import { applyQuality } from './quality.js';
@@ -14,13 +17,17 @@ import { makeKeyboard } from './input.js';
 import { makePlayer } from './player.js';
 import { makeHud } from './hud.js';
 import { readPad, pickPad } from './sim/gamepad.js';
+import { keyLabel, padLabel } from './sim/settingsCore.js';
 import { createBall, stepBall, isResting, BALL_RADIUS } from './sim/ballPhysics.js';
 
 const canvas = document.getElementById('game');
 const info = document.getElementById('info');
 const qualityBtn = document.getElementById('qualityBtn');
+const fpsEl = document.getElementById('fps');
+const helpEl = document.getElementById('help');
 
 const settings = await loadSettings();
+const K = () => settings.controls.keys; // current key bindings
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -29,7 +36,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 const scene = new THREE.Scene();
 const env = buildEnvironment(scene);
 const rig = makeCameraRig(renderer);
-const fps = makeFpsMeter(document.getElementById('fps'));
+const fps = makeFpsMeter(fpsEl);
 const hud = makeHud();
 const keys = makeKeyboard();
 
@@ -53,12 +60,17 @@ const machine = makeBallMachine(scene, 2.6, -6.0);
 let mode = null; // null = in the menu
 let wasShootHeld = false;
 let wasHandShoot = false;
-const menu = makeMenu({ onStart: (m) => startMode(m) });
+const menu = makeMenu({
+  onStart: (m) => startMode(m),
+  onAction: (a) => {
+    if (a === 'settings') settingsUI.open();
+  },
+});
 function startMode(m) {
   mode = m;
   menu.close();
   wasShootHeld = true; // a Space/A press that started the game must not also start a shot
-  if (m === 'freestyle') hud.flash('Freestyle: press A / E for a pass', 'info');
+  if (m === 'freestyle') hud.flash(`Freestyle: ${keyLabel(K().pass)} / ${padLabel(settings.controls.pad.pass)} for a pass`, 'info');
 }
 function openMenu() {
   mode = null;
@@ -94,31 +106,65 @@ function onEvents(events) {
   }
 }
 
+// ----- help line (built from the current bindings) -----
+function keyboardHelp() {
+  const k = K();
+  const L = keyLabel;
+  return [
+    `${L(k.moveUp)}${L(k.moveLeft)}${L(k.moveDown)}${L(k.moveRight)} move`,
+    `${L(k.sprint)} sprint`,
+    `hold ${L(k.shoot)} to shoot`,
+    `${L(k.flickUp)}${L(k.flickLeft)}${L(k.flickDown)}${L(k.flickRight)} dribble moves`,
+    `${L(k.crossover)} crossover`,
+    `${L(k.behindBack)} behind the back`,
+    `${L(k.pass)} ball machine`,
+    `${L(k.hands)} hands`,
+    `${L(k.menu)} menu / settings`,
+    `${L(k.cameraView)} camera`,
+  ].join(' · ');
+}
+function padHelp() {
+  const p = settings.controls.pad;
+  return `Left stick move · ${padLabel(p.sprint)} sprint · hold ${padLabel(p.shoot)} to shoot · flick right stick for moves · ${padLabel(p.crossover)} crossover · ${padLabel(p.behindBack)} behind the back · ${padLabel(p.pass)} ball machine · ${padLabel(p.menu)} menu · ${padLabel(p.cameraView)} camera`;
+}
+const HANDS_HELP = () =>
+  `Hands: LEFT hand = move (away from the circle), push far = sprint · RIGHT hand: pinch & hold = shoot, swipe = dribble move, fist = ball machine · ${keyLabel(K().recenter)} re-centre · ${keyLabel(K().hands)} turn off`;
+function updateHelp() {
+  helpEl.style.display = settings.gameplay.showHelp ? '' : 'none';
+  helpEl.textContent = hands.on || hands.starting ? HANDS_HELP() : activePad ? padHelp() : keyboardHelp();
+}
+
 // ----- Xbox controller (Gamepad API; no permission needed, nothing leaves the PC) -----
-const helpEl = document.getElementById('help');
-const KEYBOARD_HELP = helpEl.textContent;
-const PAD_HELP =
-  'Left stick move · RT sprint · hold X to shoot · flick right stick for moves · LB crossover · RB behind the back · A ball machine · Menu: main menu · View: camera';
 let padState = null;
 let activePad = null;
 const getPads = () => (navigator.getGamepads ? navigator.getGamepads() : []);
 window.addEventListener('gamepadconnected', (e) => {
   hud.flash('Controller connected', 'good');
-  helpEl.textContent = PAD_HELP;
   console.info(`[pad] connected: ${e.gamepad.id} (mapping: ${e.gamepad.mapping || 'none'})`);
+  activePad = pickPad(getPads());
+  updateHelp();
 });
 window.addEventListener('gamepaddisconnected', () => {
   if (!pickPad(getPads())) {
     hud.flash('Controller disconnected', 'bad');
-    helpEl.textContent = KEYBOARD_HELP;
     padState = null;
+    activePad = null;
+    updateHelp();
   }
 });
+function rumble(weak, strong, ms) {
+  if (!settings.controls.vibration) return;
+  try {
+    activePad?.vibrationActuator?.playEffect('dual-rumble', { duration: ms, weakMagnitude: weak, strongMagnitude: strong });
+  } catch {
+    /* not every controller or browser supports rumble */
+  }
+}
+
 // ----- hand mode (webcam gestures). Off by default; the camera starts only when switched on. -----
 const handsBtn = document.getElementById('handsBtn');
-const HANDS_HELP =
-  'Hands: LEFT hand = move (away from the circle), push far = sprint · RIGHT hand: pinch & hold = shoot, swipe = dribble move, fist = ball machine · G re-centre · H turn off';
 const hands = makeHandMode({
+  getSettings: () => settings.hands,
   onError: (msg) => {
     hud.flash(msg, 'bad');
     updateHandsUi();
@@ -128,7 +174,7 @@ function updateHandsUi() {
   const on = hands.on || hands.starting;
   handsBtn.textContent = `Hands: ${on ? 'On' : 'Off'}`;
   handsBtn.classList.toggle('on', on);
-  helpEl.textContent = on ? HANDS_HELP : activePad ? PAD_HELP : KEYBOARD_HELP;
+  updateHelp();
 }
 async function toggleHands() {
   handsBtn.blur();
@@ -138,43 +184,59 @@ async function toggleHands() {
   updateHandsUi();
 }
 handsBtn.addEventListener('click', toggleHands);
-// small extra delay of hand tracking, taken off the shot timing so the meter feels the same
-const HAND_SHOT_LAG = 0.06;
 
-function rumble(weak, strong, ms) {
-  try {
-    activePad?.vibrationActuator?.playEffect('dual-rumble', { duration: ms, weakMagnitude: weak, strongMagnitude: strong });
-  } catch {
-    /* not every controller or browser supports rumble */
-  }
-}
-
-// ----- quality / fullscreen / views -----
-function setQuality(q) {
-  settings.quality = q === 'low' ? 'low' : 'high';
-  applyQuality(settings.quality, { renderer, scene, shadowLights: env.shadowLights });
-  qualityBtn.textContent = `Quality: ${settings.quality === 'high' ? 'High' : 'Low'}`;
-  qualityBtn.blur();
-  updateInfo();
-  saveSettings(settings);
-}
+// ----- settings: apply everything (called at start and after every change) -----
 function updateInfo() {
   const where = window.streetball?.isDesktop ? `Electron ${window.streetball.versions.electron}` : 'Browser';
   info.textContent = `${where} · Three.js r${THREE.REVISION} · camera: ${rig.viewName}`;
 }
-async function toggleFullscreen() {
-  settings.fullscreen = !settings.fullscreen;
-  if (window.streetball?.setFullscreen) await window.streetball.setFullscreen(settings.fullscreen);
-  else if (settings.fullscreen) await document.documentElement.requestFullscreen?.().catch(() => {});
+async function setFullscreen(onOff) {
+  settings.graphics.fullscreen = onOff;
+  if (window.streetball?.setFullscreen) await window.streetball.setFullscreen(onOff);
+  else if (onOff) await document.documentElement.requestFullscreen?.().catch(() => {});
   else if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
   saveSettings(settings);
 }
-qualityBtn.addEventListener('click', () => setQuality(settings.quality === 'high' ? 'low' : 'high'));
+let lastDeviceId = settings.hands.deviceId;
+function applySettings(path = '') {
+  const g = settings.graphics;
+  if (!path || path.startsWith('graphics.quality') || path.startsWith('graphics.resolution') || path === 'graphics') {
+    applyQuality(g.quality, { renderer, scene, shadowLights: env.shadowLights, resolution: g.resolution });
+    qualityBtn.textContent = `Quality: ${g.quality === 'high' ? 'High' : 'Low'}`;
+  }
+  fpsEl.style.display = g.showFps ? '' : 'none';
+  if (path === 'graphics.fullscreen') setFullscreen(g.fullscreen);
+  rig.setOptions({ fov: g.fov, followDistance: settings.camera.followDistance, followHeight: settings.camera.followHeight });
+  if (!path || path === 'camera.view' || path === 'camera') rig.setView(settings.camera.view);
+  player.faceRim = settings.gameplay.faceRim;
+  hands.applySettings();
+  if (settings.hands.deviceId !== lastDeviceId) {
+    lastDeviceId = settings.hands.deviceId;
+    hands.restart(); // switch to the newly chosen camera if hand mode is on
+  }
+  updateInfo();
+  updateHelp();
+  saveSettings(settings);
+}
+const settingsUI = makeSettingsUI({
+  settings,
+  onChange: (path) => applySettings(path),
+  getRawPad: () => activePad,
+  hands,
+  listCameras,
+  onClose: () => menu.open(),
+});
+function setQuality(q) {
+  settings.graphics.quality = q === 'low' ? 'low' : 'high';
+  qualityBtn.blur();
+  applySettings('graphics.quality');
+}
+qualityBtn.addEventListener('click', () => setQuality(settings.graphics.quality === 'high' ? 'low' : 'high'));
 window.addEventListener('resize', () => {
   rig.resize();
   renderer.setSize(window.innerWidth, window.innerHeight, false);
 });
-setQuality(settings.quality);
+applySettings();
 
 // ----- debug hooks for automated screenshots (game logic does not depend on these) -----
 const scripted = { forward: 0, right: 0, sprint: false, shootDown: false, shootUp: false, crossover: false, behindBack: false, flick: null, pass: false, active: false };
@@ -190,10 +252,14 @@ window.__streetball = {
     rig.setView(i);
     updateInfo();
   },
-  stats: () => ({ fps: fps.fps, worstMs: fps.worstMs, quality: settings.quality, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, ...stats }),
+  stats: () => ({ fps: fps.fps, worstMs: fps.worstMs, quality: settings.graphics.quality, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, ...stats }),
   input: scripted,
   trackCamera: (offset) => (rig.debugTrack = offset), // e.g. [0, 1.2, 4.5]; null to stop
   hands, // hands.feed(fakeHands, dt) drives hand input without a camera; hands.loadTracker() loads MediaPipe
+  settings,
+  settingsUI,
+  applySettings,
+  keys,
   player,
   ball,
 };
@@ -205,57 +271,65 @@ renderer.setAnimationLoop((timestamp) => {
   timer.update(timestamp);
   const dt = Math.min(timer.getDelta(), 1 / 30); // avoid huge steps after a stall
 
-  // controller snapshot (if one is plugged in)
+  // controller snapshot (if one is plugged in), read through the player's button bindings
   activePad = pickPad(getPads());
-  const pad = activePad ? (padState = readPad(activePad, padState)) : null;
+  const pad = activePad ? (padState = readPad(activePad, padState, { binds: settings.controls.pad, deadzone: settings.controls.deadzone })) : null;
+  const pressedK = (action) => Boolean(K()[action]) && keys.wasPressed(K()[action]);
+  const downK = (action) => Boolean(K()[action]) && keys.isDown(K()[action]);
 
   // hand mode (camera frames are processed as they arrive)
-  if (keys.wasPressed('KeyH')) toggleHands();
-  if (keys.wasPressed('KeyG') && hands.on) hands.recenter();
+  const inSettings = settingsUI.isOpen;
+  if (!inSettings) {
+    if (pressedK('hands') || pad?.hands) toggleHands();
+    if ((pressedK('recenter') || pad?.recenter) && hands.on) hands.recenter();
+  }
   const hand = hands.tick(timestamp);
 
-  if (keys.wasPressed('KeyQ')) setQuality(settings.quality === 'high' ? 'low' : 'high');
-  if (keys.wasPressed('KeyF')) toggleFullscreen();
-  if (keys.wasPressed('KeyV') || pad?.camera) {
-    rig.nextView();
-    updateInfo();
+  if (!inSettings) {
+    if (pressedK('quality')) setQuality(settings.graphics.quality === 'high' ? 'low' : 'high');
+    if (pressedK('fullscreen')) setFullscreen(!settings.graphics.fullscreen);
+    if (pressedK('cameraView') || pad?.camera) {
+      rig.nextView();
+      updateInfo();
+    }
   }
 
-  // ----- menu -----
+  // ----- menu / settings -----
   if (scripted.active && !mode) startMode('freestyle'); // automated checks skip the menu
   const inMenu = !mode;
-  if (inMenu) menu.update(keys, pad);
-  else if (keys.wasPressed('Escape') || pad?.menu) openMenu();
+  if (inSettings) settingsUI.update(pad);
+  else if (inMenu) menu.update(keys, pad);
+  else if (pressedK('menu') || pad?.menu || pad?.start) openMenu();
 
-  // keyboard and controller work together; shooting starts on the first press of either
-  // and releases when neither is held
-  const shootHeld = keys.isDown('Space') || Boolean(pad?.shoot) || Boolean(hand?.shoot);
+  // keyboard, controller and hands work together; shooting starts on the first press of any of
+  // them and releases when none is held
+  const shootHeld = downK('shoot') || Boolean(pad?.shoot) || Boolean(hand?.shoot);
   const handShooting = Boolean(hand?.shoot) || (wasHandShoot && !shootHeld);
   const clamp1 = (v) => Math.max(-1, Math.min(1, v));
-  // arrow keys act like right-stick flicks (camera-relative)
-  const arrow = (code, right, forward) => (keys.wasPressed(code) ? { right, forward } : null);
-  const keyFlick = arrow('ArrowUp', 0, 1) || arrow('ArrowDown', 0, -1) || arrow('ArrowLeft', -1, 0) || arrow('ArrowRight', 1, 0);
+  // dribble-move keys act like right-stick flicks (camera-relative)
+  const flickKey = (action, right, forward) => (pressedK(action) ? { right, forward } : null);
+  const keyFlick = flickKey('flickUp', 0, 1) || flickKey('flickDown', 0, -1) || flickKey('flickLeft', -1, 0) || flickKey('flickRight', 1, 0);
   const idleInput = { forward: 0, right: 0, sprint: false, shootDown: false, shootUp: false };
   const input = scripted.active
     ? scripted
-    : inMenu
+    : inMenu || inSettings
       ? idleInput
       : {
-          forward: clamp1((keys.isDown('KeyW') ? 1 : 0) - (keys.isDown('KeyS') ? 1 : 0) + (pad?.forward ?? 0) + (hand?.forward ?? 0)),
-          right: clamp1((keys.isDown('KeyD') ? 1 : 0) - (keys.isDown('KeyA') ? 1 : 0) + (pad?.right ?? 0) + (hand?.right ?? 0)),
-          sprint: keys.isDown('ShiftLeft') || keys.isDown('ShiftRight') || Boolean(pad?.sprint) || Boolean(hand?.sprint),
+          forward: clamp1((downK('moveUp') ? 1 : 0) - (downK('moveDown') ? 1 : 0) + (pad?.forward ?? 0) + (hand?.forward ?? 0)),
+          right: clamp1((downK('moveRight') ? 1 : 0) - (downK('moveLeft') ? 1 : 0) + (pad?.right ?? 0) + (hand?.right ?? 0)),
+          sprint: downK('sprint') || Boolean(pad?.sprint) || Boolean(hand?.sprint),
           shootDown: shootHeld && !wasShootHeld,
           shootUp: !shootHeld && wasShootHeld,
-          shootLag: handShooting ? HAND_SHOT_LAG : 0,
-          crossover: keys.wasPressed('KeyC') || Boolean(pad?.crossover),
-          behindBack: keys.wasPressed('KeyB') || Boolean(pad?.behindBack),
+          shootLag: handShooting ? settings.hands.shotLag : 0,
+          crossover: pressedK('crossover') || Boolean(pad?.crossover),
+          behindBack: pressedK('behindBack') || Boolean(pad?.behindBack),
           flick: pad?.flick || keyFlick || hand?.flick || null,
-          pass: keys.wasPressed('KeyE') || Boolean(pad?.pass) || Boolean(hand?.pass),
+          pass: pressedK('pass') || Boolean(pad?.pass) || Boolean(hand?.pass),
         };
-  wasShootHeld = inMenu ? true : shootHeld;
+  wasShootHeld = inMenu || inSettings ? true : shootHeld;
   wasHandShoot = Boolean(hand?.shoot);
 
-  // ----- Freestyle ball machine: A / E when you don't have the ball -----
+  // ----- Freestyle ball machine: pass button when you don't have the ball -----
   if (mode === 'freestyle' && input.pass && !player.hasBall) {
     machine.feed(ball, player); // the old ball vanishes; a new one is fired at you
     player.catchRange = 1.15;
@@ -288,7 +362,7 @@ renderer.setAnimationLoop((timestamp) => {
 
   rig.update(dt, player.pos, ball.p);
   anchor.set(player.pos.x, 1.6, player.pos.z);
-  hud.setMeter(player.meter(), anchor, rig.camera);
+  hud.setMeter(settings.gameplay.showMeter ? player.meter() : null, anchor, rig.camera);
   hud.update(dt);
 
   renderer.render(scene, rig.camera);

@@ -5,6 +5,7 @@
   const g = window.__streetball;
   const inp = g.input;
   inp.active = true;
+  g.player.faceRim = false; // keep the pose's facing for the screenshot
   // default: facing +x, side-on to the broadcast camera; STREETBALL_MOVE_FACING=0 faces the camera
   const facing = window.STREETBALL_MOVE_FACING ?? Math.PI / 2;
   g.player.placeAt(0, 1.5, facing);

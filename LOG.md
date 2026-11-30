@@ -227,6 +227,42 @@ Claude created the **private** repo `IbrahimCart/streetball-moonshot` with the G
 
 **Not tested:** a **real camera and real hands**, since Claude doesn't use my camera. That covers how well tracking holds up, whether the swipe and pinch thresholds feel right, the calibration, the camera permission prompt (in Windows too), and frame rate with the camera running.
 
+## 2026-11-29: Settings screen, camera status, face the rim (branch `step-3h-settings`)
+
+**Prompt:** "When I turn on hands, it shows a black camera screen on the bottom left that says no camera detected. How will I know when it is detected and how do I make it detect? Also, implement a settings screen that has everything that you can change in the settings... keybinds and cameras and graphics... Also... after I stop moving for my player to look at the rim"
+
+**What happened:**
+- **The camera problem:** the black preview meant the camera opened but sent a black picture, so no hands could be found. The old status line ("No hands in view") didn't say that.
+  - The usual causes are a covered lens or privacy switch, another app holding the camera, or Windows' default being a virtual camera.
+  - Hand mode now measures the picture's brightness and names the camera. The status line has a coloured dot and says which case it is: starting, waiting for a picture, checking, **picture is black** (with what to try), camera OK but no hands, or tracking (which hands, and pinch).
+  - Busy-camera and missing-camera errors are worded more clearly.
+- **Webcam picker** (Settings > Hand camera, with a Refresh button). Changing it restarts the camera if hand mode is on. If the chosen camera is unplugged, it falls back to the default.
+- **Settings screen** with six tabs:
+  - **Keyboard:** all 19 actions rebindable.
+  - **Controller:** 9 buttons rebindable, plus dead zone and vibration.
+  - **Hand camera:** device, mirror, preview, re-centre, movement distance, swipe speed, pinch sensitivity and shot-timing compensation.
+  - **Graphics:** quality, resolution, FPS counter, fullscreen.
+  - **Game camera:** starting view, field of view, follow distance and height.
+  - **Gameplay:** face the rim, shot meter, help line.
+  - Every tab has "Reset this tab". Mouse, keyboard (Tab/Enter/Esc) and controller (D-pad, A, B; left/right adjusts sliders) all work. A key or button can only be bound to one action; binding it elsewhere frees the old one. The help line is built from the current bindings.
+- **One set of settings rules** (`src/sim/settingsCore.js`): defaults, allowed ranges, validation, and carrying over the older settings file. Electron's main process loads the same module. Hand mode is never saved as "on", so the camera only starts when you switch it on.
+- **Face the rim:** once you stop moving (and aren't mid-move), the player turns to face the basket a little slower than a normal turn, so it reads as squaring up. It can be switched off in Settings > Gameplay.
+- Scripted smoke runs now save settings to `.userdata/smoke/`, so tests never change my settings.
+
+**Tested (seen myself):**
+- `npm test` **94/94**. New: settings defaults, keeping valid values, clamping and dropping bad ones, carrying over old files, one key/button per action, key names, game buttons following bindings while menus keep A/B/D-pad, the dead-zone setting, and detecting a held button for rebinding.
+- **The first run caught a bug:** the controller code returned two `right` fields (stick amount and menu press), and the second wiped out sideways stick movement. It's fixed and the stick tests pass again.
+- **Electron, scripted:**
+  - The menu opens Settings with all six tabs (19, 11, 9, 4, 4 and 3 rows).
+  - Clicking Shoot and pressing J rebound it: Space no longer shot, J charged and fired, and the help line said "hold J to shoot".
+  - Esc closed Settings. Low quality and hiding the FPS counter applied immediately.
+  - Walking left the player faced −86°; after stopping it turned to 172°, the rim's direction.
+  - With a **fake camera** (a drawn canvas, not my webcam): a black picture gave the red "picture is black" message, a grey picture gave "Camera OK … show both hands", and switching off gave "Hand mode is off".
+  - Screenshots of all six tabs look right.
+  - All earlier checks still pass (hand mode with fake hands, machine pass, boost, controller, perfect three, facing), on the desktop and the web build.
+
+**Not tested:** my real webcam (why mine showed black is still unknown until I try the new status line and picker), a real controller in the settings screen, and choosing camera names (Windows only shows them after the camera has been allowed once).
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).

@@ -1,6 +1,7 @@
 // Xbox controller mapping (pure, no DOM, so Node tests can check it). Uses the browser's
 // "standard" gamepad layout, which is what Chromium/Electron reports for Xbox controllers on Windows.
 //
+// Default layout below; every button except the sticks can be changed in Settings.
 //   Left stick ........ move (how far you push = how fast you jog)
 //   RT ................ sprint
 //   X (hold/release) .. shoot
@@ -48,25 +49,45 @@ const pressed = (pad, i) => {
   return typeof b === 'object' ? b.pressed || b.value > 0.5 : b > 0.5;
 };
 
+/** Default game buttons (rebindable in Settings; see settingsCore.js PAD_ACTIONS). */
+export const DEFAULT_PAD_BINDS = { shoot: 2, sprint: 7, crossover: 4, behindBack: 5, pass: 0, cameraView: 8, menu: 9, hands: -1, recenter: -1 };
+
+/** Index of the first button held down right now, or -1 (for "press a button" rebinding). */
+export function firstPressed(pad) {
+  for (let i = 0; i < pad.buttons.length; i++) if (pressed(pad, i)) return i;
+  return -1;
+}
+
 /**
  * Read one controller snapshot into game input. `prev` is the object this returned last frame
  * (or null); it is used to detect presses and flicks.
- * @returns {{forward, right, sprint, shoot, crossover, behindBack, camera, flickArmed, held}}
+ * @param opts.binds     action -> button index (-1 = unbound); defaults to DEFAULT_PAD_BINDS
+ * @param opts.deadzone  left-stick dead zone (0..1)
  */
-export function readPad(pad, prev = null) {
-  const ls = applyDeadzone(pad.axes[0] ?? 0, pad.axes[1] ?? 0);
+export function readPad(pad, prev = null, { binds = DEFAULT_PAD_BINDS, deadzone = DEADZONE } = {}) {
+  const ls = applyDeadzone(pad.axes[0] ?? 0, pad.axes[1] ?? 0, deadzone);
   const rx = pad.axes[2] ?? 0;
   const ry = pad.axes[3] ?? 0;
+  const btn = (action) => binds[action] >= 0 && pressed(pad, binds[action]);
+  const rawX = pad.axes[0] ?? 0;
+  const rawY = pad.axes[1] ?? 0;
   const held = {
-    shoot: pressed(pad, BUTTON.X),
-    lb: pressed(pad, BUTTON.LB),
-    rb: pressed(pad, BUTTON.RB),
-    view: pressed(pad, BUTTON.VIEW),
-    a: pressed(pad, BUTTON.A),
+    shoot: btn('shoot'),
+    lb: btn('crossover'),
+    rb: btn('behindBack'),
+    view: btn('cameraView'),
+    a: btn('pass'),
+    menu: btn('menu'),
+    hands: btn('hands'),
+    recenter: btn('recenter'),
+    // menus always use A / B / D-pad (and the left stick), whatever the game bindings are
+    select: pressed(pad, BUTTON.A),
     b: pressed(pad, BUTTON.B),
-    menu: pressed(pad, BUTTON.MENU),
-    up: pressed(pad, BUTTON.UP) || ls.y < -0.6,
-    down: pressed(pad, BUTTON.DOWN) || ls.y > 0.6,
+    start: pressed(pad, BUTTON.MENU),
+    up: pressed(pad, BUTTON.UP) || rawY < -0.6,
+    down: pressed(pad, BUTTON.DOWN) || rawY > 0.6,
+    left: pressed(pad, BUTTON.LEFT) || rawX < -0.6,
+    right: pressed(pad, BUTTON.RIGHT) || rawX > 0.6,
   };
   const was = prev?.held ?? {};
   const edge = (k) => held[k] && !was[k];
@@ -86,17 +107,24 @@ export function readPad(pad, prev = null) {
   return {
     forward: -ls.y, // stick up is negative y
     right: ls.x,
-    sprint: pressed(pad, BUTTON.RT),
+    sprint: btn('sprint'),
     shoot: held.shoot,
     crossover: edge('lb'),
     behindBack: edge('rb'),
     flick,
     camera: edge('view'),
     pass: edge('a'),
-    back: edge('b'),
     menu: edge('menu'),
+    hands: edge('hands'),
+    recenter: edge('recenter'),
+    // menu navigation (fixed buttons)
+    select: edge('select'),
+    back: edge('b'),
+    start: edge('start'),
     up: edge('up'),
     down: edge('down'),
+    navLeft: edge('left'), // (not "left"/"right": `right` is the stick amount above)
+    navRight: edge('right'),
     flickArmed,
     held,
   };

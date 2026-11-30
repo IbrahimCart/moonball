@@ -20,6 +20,7 @@ export const HAND_CFG = {
   fistHold: 0.2, // seconds a fist must be held to count
   lostGrace: 0.25, // keep a pinch "held" this long if the right hand drops out of view
   smoothing: 0.35, // 0..1, how much of the old position is kept each camera frame (jitter filter)
+  pinchOn: 0.28, // pinch starts below this thumb-index gap (in hand sizes); stops above pinchOn + 0.12
 };
 
 /** Mirror the picture so moving your real left hand left moves it left on screen. */
@@ -57,6 +58,13 @@ export function makeHandInput(cfg = {}) {
 
   return {
     state: st,
+    /** change sensitivity settings on the fly (stickRadius, swipeSpeed, pinchOn, ...) */
+    setConfig(cfg) {
+      Object.assign(c, cfg);
+    },
+    get config() {
+      return c;
+    },
     /** Start a calibration: the left hand's average position over `seconds` becomes its centre. */
     calibrate(seconds = 1.0) {
       st.calib = { sumX: 0, sumY: 0, n: 0, time: seconds };
@@ -117,7 +125,7 @@ export function makeHandInput(cfg = {}) {
           const vy = (st.rightPos.y - prev.y) / dt;
           st.rightVel = { x: st.rightVel.x * 0.4 + vx * 0.6, y: st.rightVel.y * 0.4 + vy * 0.6 };
         }
-        st.pinching = updatePinch(st.pinching, pinchRatio(right));
+        st.pinching = updatePinch(st.pinching, pinchRatio(right), c.pinchOn, c.pinchOn + 0.12);
         out.shoot = st.pinching;
         out.pinchRatio = pinchRatio(right);
 

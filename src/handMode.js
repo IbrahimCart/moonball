@@ -1,8 +1,9 @@
 // Hand mode: webcam + MediaPipe Hand Landmarker -> handInput (gestures -> game input).
 // Camera and tracking code adapted from Air Orchestra's src/hands.js, changed to:
 //  - load MediaPipe and the model from inside the game (offline; no CDN),
-//  - track two hands,
-//  - draw a small mirrored preview with both hand skeletons and the left-hand "joystick" circle.
+//  - track two hands, let the player pick which camera, and say clearly what the camera is doing
+//    (no picture / black picture / no hands / which hands are tracked),
+//  - draw a small preview with both hand skeletons and the left-hand "joystick" circle.
 // The camera only starts when the player switches hand mode on, and stops when it's switched off.
 // Frames are never recorded or sent anywhere.
 import { makeHandInput, assignHands } from './sim/handInput.js';
@@ -14,20 +15,29 @@ export const HAND_CONNECTIONS = [
 ];
 const MODEL_URL = new URL('./vendor/mediapipe/hand_landmarker.task', document.baseURI).href;
 
-// Ask for the camera. Throws with a readable message. (Air Orchestra)
-async function startCamera(video) {
+/** List the cameras the system has: [{deviceId, label}]. Labels can be blank until the camera was allowed once. */
+export async function listCameras() {
+  if (!navigator.mediaDevices?.enumerateDevices) return [];
+  const devices = await navigator.mediaDevices.enumerateDevices();
+  return devices.filter((d) => d.kind === 'videoinput').map((d, i) => ({ deviceId: d.deviceId, label: d.label || `Camera ${i + 1}` }));
+}
+
+// Ask for the camera. Throws with a readable message. (Air Orchestra, plus picking a device)
+async function startCamera(video, deviceId) {
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new Error('This browser cannot use a camera here. Use HTTPS or localhost.');
   }
+  const size = { width: { ideal: 640 }, height: { ideal: 480 } };
+  const want = deviceId ? { ...size, deviceId: { exact: deviceId } } : { ...size, facingMode: 'user' };
   let stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
-      audio: false,
-    });
+    stream = await navigator.mediaDevices.getUserMedia({ video: want, audio: false });
   } catch (err) {
+    // the chosen camera is gone (unplugged)? fall back to the default one
+    if (deviceId && (err.name === 'OverconstrainedError' || err.name === 'NotFoundError')) return startCamera(video, '');
     if (err.name === 'NotAllowedError') throw new Error('Camera permission was denied. Allow the camera (also in Windows camera privacy settings) and try again.');
-    if (err.name === 'NotFoundError' || err.name === 'OverconstrainedError') throw new Error('No camera was found.');
+    if (err.name === 'NotFoundError' || err.name === 'OverconstrainedError') throw new Error('No camera was found. Is a webcam connected?');
+    if (err.name === 'NotReadableError') throw new Error('The camera is busy. Close other apps using it (Zoom, Teams, Discord, Camera) and try again.');
     throw new Error(`Could not open the camera: ${err.message}`);
   }
   video.srcObject = stream;
@@ -76,46 +86,91 @@ export async function createTracker() {
   };
 }
 
-export function makeHandMode({ onStatus = () => {}, onError = () => {} } = {}) {
+/**
+ * @param opts.getSettings () => settings.hands (deviceId, mirror, preview, stickRadius, swipeSpeed, pinchOn)
+ */
+export function makeHandMode({ onError = () => {}, getSettings = () => ({}) } = {}) {
   const box = document.getElementById('hands');
   const video = box.querySelector('video');
   const overlay = box.querySelector('canvas');
   const statusEl = box.querySelector('.status');
   const ctx = overlay.getContext('2d');
   const input = makeHandInput();
+  const probe = document.createElement('canvas'); // tiny copy of the picture to check brightness
+  probe.width = 32;
+  probe.height = 24;
+  const probeCtx = probe.getContext('2d', { willReadFrequently: true });
 
   let tracker = null;
   let stream = null;
   let on = false;
   let starting = false;
+  let cameraLabel = '';
+  let startedAt = 0;
   let lastVideoTime = -1;
   let lastDetect = 0;
+  let lastProbe = 0;
+  let brightness = -1; // 0..255 average of the picture, -1 = not measured yet
+  let darkSince = 0;
   let latest = null; // last handInput output (edges are handed out once)
   let hands = [];
   let wantCalib = false;
   const stats = { detections: 0, msTotal: 0 };
+  /** state for the status line: 'off' | 'starting' | 'waiting' | 'black' | 'nohands' | 'calibrating' | 'tracking' */
+  let state = 'off';
 
-  const setStatus = (t) => {
-    statusEl.textContent = t;
-    onStatus(t);
+  const setStatus = (kind, text) => {
+    state = kind;
+    statusEl.textContent = text;
+    statusEl.dataset.kind = kind; // colours the dot: red / amber / green
   };
+
+  function applyLook() {
+    const s = getSettings();
+    box.classList.toggle('mirror', s.mirror !== false);
+    box.classList.toggle('nopreview', s.preview === false);
+    input.setConfig({
+      stickRadius: s.stickRadius ?? 0.11,
+      swipeSpeed: s.swipeSpeed ?? 1.4,
+      pinchOn: s.pinchOn ?? 0.28,
+    });
+  }
+
+  function measureBrightness(nowMs) {
+    if (nowMs - lastProbe < 400 || video.readyState < 2) return;
+    lastProbe = nowMs;
+    try {
+      probeCtx.drawImage(video, 0, 0, probe.width, probe.height);
+      const d = probeCtx.getImageData(0, 0, probe.width, probe.height).data;
+      let sum = 0;
+      for (let i = 0; i < d.length; i += 4) sum += d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
+      brightness = sum / (d.length / 4);
+      if (brightness < 10) darkSince = darkSince || nowMs;
+      else darkSince = 0;
+    } catch {
+      brightness = -1;
+    }
+  }
 
   function draw() {
     const w = (overlay.width = overlay.clientWidth);
     const h = (overlay.height = overlay.clientHeight);
     ctx.clearRect(0, 0, w, h);
-    const X = (p) => (1 - p.x) * w; // mirrored like the video
+    if (!w || !h) return;
+    const mirror = getSettings().mirror !== false;
+    const X = (p) => (mirror ? 1 - p.x : p.x) * w; // matches the video
     const Y = (p) => p.y * h;
-    // left-hand joystick: centre and full-speed ring
+    // left-hand joystick: centre and full-speed ring (the centre is stored in mirrored coords)
     const c = input.state.centre;
-    const r = 0.11 * w;
-    ctx.strokeStyle = 'rgba(120,180,255,0.6)';
+    const cx = (mirror ? c.x : 1 - c.x) * w;
+    const r = input.config.stickRadius * w;
+    ctx.strokeStyle = 'rgba(120,180,255,0.7)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(c.x * w, c.y * h, r, 0, Math.PI * 2);
+    ctx.arc(cx, c.y * h, r, 0, Math.PI * 2);
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(c.x * w, c.y * h, r * 0.22, 0, Math.PI * 2);
+    ctx.arc(cx, c.y * h, r * 0.22, 0, Math.PI * 2);
     ctx.stroke();
     const { left } = assignHands(hands);
     for (const lm of hands) {
@@ -137,22 +192,55 @@ export function makeHandMode({ onStatus = () => {}, onError = () => {} } = {}) {
     }
   }
 
+  function updateStatus(nowMs) {
+    const cam = cameraLabel ? `"${cameraLabel}"` : 'the camera';
+    if (video.readyState < 2) {
+      if (nowMs - startedAt > 3000) setStatus('black', `No picture from ${cam}. Another app may be using it, or pick another camera in Settings > Hand camera.`);
+      else setStatus('waiting', `Waiting for a picture from ${cam}...`);
+      return;
+    }
+    if (darkSince && nowMs - darkSince > 1500) {
+      setStatus('black', `The picture from ${cam} is black. Is the lens covered or a privacy switch on? If it's a virtual camera (OBS, Snap...), pick your real webcam in Settings > Hand camera.`);
+      return;
+    }
+    if (brightness < 0 || darkSince) {
+      setStatus('waiting', `Checking the picture from ${cam}...`);
+      return;
+    }
+    if (input.calibrating) {
+      setStatus('calibrating', 'Hold your LEFT hand still... setting the centre of the blue circle');
+      return;
+    }
+    const { left, right } = assignHands(hands);
+    if (!left && !right) {
+      setStatus('nohands', `Camera OK (${cameraLabel || 'webcam'}). Show both hands, palms to the camera.`);
+      return;
+    }
+    const mark = (ok) => (ok ? 'yes' : 'no');
+    setStatus('tracking', `Tracking: left hand ${mark(left)}, right hand ${mark(right)}${input.state.pinching ? ' (pinch)' : ''}`);
+  }
+
   async function enable() {
     if (on || starting) return;
     starting = true;
+    applyLook();
     box.classList.add('on');
-    setStatus('Starting camera...');
+    setStatus('starting', 'Starting the camera...');
     try {
-      stream = await startCamera(video);
-      setStatus('Loading hand tracker...');
+      stream = await startCamera(video, getSettings().deviceId || '');
+      cameraLabel = stream.getVideoTracks()[0]?.label || '';
+      startedAt = performance.now();
+      darkSince = 0;
+      brightness = -1;
+      setStatus('starting', `Camera "${cameraLabel || 'webcam'}" is on. Loading the hand tracker...`);
       tracker = tracker || (await createTracker());
       on = true;
       wantCalib = true;
-      setStatus('Hold your LEFT hand still in the circle to set its centre');
     } catch (e) {
       stopCamera(video, stream);
       stream = null;
       box.classList.remove('on');
+      setStatus('off', 'Hand mode is off');
       onError(e.message);
     } finally {
       starting = false;
@@ -165,14 +253,15 @@ export function makeHandMode({ onStatus = () => {}, onError = () => {} } = {}) {
     stream = null;
     hands = [];
     latest = null;
+    cameraLabel = '';
     box.classList.remove('on');
+    setStatus('off', 'Hand mode is off');
   }
 
   /** feed hands directly (tests / recorded data), bypassing the camera */
   function feed(handList, dt) {
     hands = handList;
     latest = input.update(handList, dt);
-    if (input.calibrating) setStatus('Hold your LEFT hand still... setting centre');
     return latest;
   }
 
@@ -183,14 +272,30 @@ export function makeHandMode({ onStatus = () => {}, onError = () => {} } = {}) {
     get starting() {
       return starting;
     },
+    get state() {
+      return state;
+    },
+    get cameraLabel() {
+      return cameraLabel;
+    },
+    get brightness() {
+      return brightness;
+    },
     toggle() {
       return on ? disable() : enable();
     },
     enable,
     disable,
+    /** restart the camera (after picking a different one in Settings) */
+    async restart() {
+      if (!on) return;
+      disable();
+      await enable();
+    },
     recenter() {
       input.calibrate(1.0);
     },
+    applySettings: applyLook,
     feed,
     loadTracker: async () => (tracker = tracker || (await createTracker())),
     get tracker() {
@@ -199,22 +304,23 @@ export function makeHandMode({ onStatus = () => {}, onError = () => {} } = {}) {
     stats,
     /** call every frame; returns the latest hand input (edges like flick/pass only once) or null */
     tick(nowMs) {
-      if (on && tracker && video.readyState >= 2 && video.currentTime !== lastVideoTime) {
-        lastVideoTime = video.currentTime;
-        const t0 = performance.now();
-        hands = tracker.detect(video, nowMs);
-        stats.detections++;
-        stats.msTotal += performance.now() - t0;
-        const dt = lastDetect ? Math.min(0.1, (nowMs - lastDetect) / 1000) : 1 / 30;
-        lastDetect = nowMs;
-        if (wantCalib && hands.length) {
-          input.calibrate(1.0);
-          wantCalib = false;
+      if (on) {
+        measureBrightness(nowMs);
+        if (tracker && video.readyState >= 2 && video.currentTime !== lastVideoTime) {
+          lastVideoTime = video.currentTime;
+          const t0 = performance.now();
+          hands = tracker.detect(video, nowMs);
+          stats.detections++;
+          stats.msTotal += performance.now() - t0;
+          const dt = lastDetect ? Math.min(0.1, (nowMs - lastDetect) / 1000) : 1 / 30;
+          lastDetect = nowMs;
+          if (wantCalib && assignHands(hands).left) {
+            input.calibrate(1.0);
+            wantCalib = false;
+          }
+          latest = input.update(hands, dt);
         }
-        const wasCalibrating = input.calibrating;
-        latest = input.update(hands, dt);
-        if (wasCalibrating && !input.calibrating) setStatus('Left hand: move · Right hand: pinch = shoot, swipe = move, fist = pass');
-        else if (!hands.length) setStatus('No hands in view');
+        updateStatus(nowMs);
       }
       if (on || hands.length) draw();
       const out = latest;

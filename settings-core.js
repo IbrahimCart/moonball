@@ -1,33 +1,15 @@
-// Settings shape, defaults and validation. Pure (no Electron), so it is unit-tested.
+// Electron main-process access to the settings rules. The rules themselves live in one ES module,
+// src/sim/settingsCore.js (shared with the game page), so this just loads it.
 'use strict';
 
-const DEFAULTS = Object.freeze({
-  quality: 'high', // 'low' | 'high'
-  fullscreen: false,
-  handMode: false,
-  volume: 0.8, // 0..1
-});
+const path = require('path');
+const { pathToFileURL } = require('url');
 
-/** Returns a clean settings object: unknown keys dropped, bad values replaced by defaults. */
-function sanitizeSettings(input) {
-  const s = input && typeof input === 'object' ? input : {};
-  const out = { ...DEFAULTS };
-  if (s.quality === 'low' || s.quality === 'high') out.quality = s.quality;
-  if (typeof s.fullscreen === 'boolean') out.fullscreen = s.fullscreen;
-  if (typeof s.handMode === 'boolean') out.handMode = s.handMode;
-  if (typeof s.volume === 'number' && Number.isFinite(s.volume)) {
-    out.volume = Math.min(1, Math.max(0, s.volume));
-  }
-  return out;
+let corePromise = null;
+/** @returns Promise of { DEFAULTS, sanitizeSettings, parseSettings, ... } */
+function loadSettingsCore() {
+  corePromise = corePromise || import(pathToFileURL(path.join(__dirname, 'src', 'sim', 'settingsCore.js')).href);
+  return corePromise;
 }
 
-/** Parses settings file text; any parse error gives defaults. */
-function parseSettings(text) {
-  try {
-    return sanitizeSettings(JSON.parse(text));
-  } catch {
-    return { ...DEFAULTS };
-  }
-}
-
-module.exports = { DEFAULTS, sanitizeSettings, parseSettings };
+module.exports = { loadSettingsCore };

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readPad, pickPad, applyDeadzone, BUTTON } from '../src/sim/gamepad.js';
+import { readPad, pickPad, applyDeadzone, firstPressed, BUTTON, DEFAULT_PAD_BINDS } from '../src/sim/gamepad.js';
 
 // a fake standard-layout controller: 4 axes, 17 buttons
 const pad = ({ axes = [0, 0, 0, 0], down = [] } = {}) => ({
@@ -69,10 +69,31 @@ test('right stick flick reports its direction once per flick', () => {
 test('A, B, Menu and D-pad fire once per press', () => {
   const a = readPad(pad({ down: [BUTTON.A, BUTTON.MENU, BUTTON.DOWN] }));
   assert.equal(a.pass, true);
+  assert.equal(a.select, true);
   assert.equal(a.menu, true);
   assert.equal(a.down, true);
   const b = readPad(pad({ down: [BUTTON.A, BUTTON.MENU, BUTTON.DOWN] }), a);
-  assert.equal(b.pass || b.menu || b.down, false);
+  assert.equal(b.pass || b.menu || b.down || b.select, false);
+});
+
+test('rebound buttons: the game uses the bindings, menus still use A/B/D-pad', () => {
+  const binds = { ...DEFAULT_PAD_BINDS, shoot: BUTTON.A, pass: BUTTON.Y, sprint: -1 };
+  const r = readPad(pad({ down: [BUTTON.A, BUTTON.RT] }), null, { binds });
+  assert.equal(r.shoot, true, 'A now shoots');
+  assert.equal(r.pass, false, 'A no longer passes');
+  assert.equal(r.select, true, 'A still selects in menus');
+  assert.equal(r.sprint, false, 'sprint unbound');
+  assert.equal(readPad(pad({ down: [BUTTON.Y] }), null, { binds }).pass, true);
+});
+
+test('dead zone setting changes how much tilt is ignored', () => {
+  assert.equal(readPad(pad({ axes: [0.25, 0, 0, 0] }), null, { deadzone: 0.3 }).right, 0);
+  assert.ok(readPad(pad({ axes: [0.25, 0, 0, 0] }), null, { deadzone: 0.1 }).right > 0);
+});
+
+test('firstPressed finds the button being held (for rebinding)', () => {
+  assert.equal(firstPressed(pad({ down: [BUTTON.RB] })), BUTTON.RB);
+  assert.equal(firstPressed(pad()), -1);
 });
 
 test('View button changes the camera once per press', () => {

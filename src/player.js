@@ -44,6 +44,7 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
     lastShot: null,
     pickupCooldown: 0,
     catchRange: PICKUP_RANGE, // widened briefly for passes from the ball machine
+    faceRim: true, // turn to face the rim when standing still (Settings > Gameplay)
   };
 
   const handWorld = new THREE.Vector3();
@@ -108,12 +109,19 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
     const speed = Math.hypot(p.vel.x, p.vel.z);
     // face movement direction; face the hoop while shooting
     let targetFacing = p.facing;
-    if (planted && p.hasBall) targetFacing = Math.atan2(0 - p.pos.x, COURT.hoopZ - p.pos.z);
+    let turnRate = 12;
+    const towardRim = Math.atan2(0 - p.pos.x, COURT.hoopZ - p.pos.z);
+    if (planted && p.hasBall) targetFacing = towardRim;
     // (facing is held during a dribble move so its sideways burst doesn't spin the player)
     else if (speed > 0.4 && !p.move) targetFacing = Math.atan2(p.vel.x, p.vel.z);
+    else if (p.faceRim && !p.move && speed <= 0.4) {
+      // stopped: square up to the rim (a little slower, so it reads as a turn, not a snap)
+      targetFacing = towardRim;
+      turnRate = 7;
+    }
     let dF = targetFacing - p.facing;
     dF = Math.atan2(Math.sin(dF), Math.cos(dF));
-    p.facing += dF * Math.min(1, dt * 12);
+    p.facing += dF * Math.min(1, dt * turnRate);
 
     // ----- dribble moves -----
     // C / LB = crossover, B / RB = behind the back; a right-stick flick (or arrow key) picks the

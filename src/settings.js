@@ -1,27 +1,35 @@
-// Settings for the page. In Electron they live in a JSON file (main process validates them);
-// in Chrome dev mode they fall back to localStorage.
-const DEFAULTS = { quality: 'high', fullscreen: false, handMode: false, volume: 0.8 };
+// Settings for the page. In Electron they live in a JSON file (the main process validates them);
+// in a browser they are kept in localStorage. Either way they pass through sanitizeSettings, so the
+// game always gets a complete, valid settings object (see sim/settingsCore.js).
+import { sanitizeSettings } from './sim/settingsCore.js';
+
 const KEY = 'streetball.settings';
 
 export async function loadSettings() {
   if (window.streetball?.settings) {
-    return { ...DEFAULTS, ...(await window.streetball.settings.load()) };
+    return sanitizeSettings(await window.streetball.settings.load());
   }
   try {
-    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') };
+    return sanitizeSettings(JSON.parse(localStorage.getItem(KEY) || '{}'));
   } catch {
-    return { ...DEFAULTS };
+    return sanitizeSettings({});
   }
 }
 
-export async function saveSettings(settings) {
-  if (window.streetball?.settings) {
-    return window.streetball.settings.save(settings);
-  }
-  try {
-    localStorage.setItem(KEY, JSON.stringify(settings));
-  } catch {
-    // private mode or storage blocked: settings just won't persist
-  }
-  return settings;
+let timer = null;
+/** Save (debounced a little, so dragging a slider doesn't write the file 60 times a second). */
+export function saveSettings(settings) {
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    const clean = sanitizeSettings(settings);
+    if (window.streetball?.settings) {
+      window.streetball.settings.save(clean);
+      return;
+    }
+    try {
+      localStorage.setItem(KEY, JSON.stringify(clean));
+    } catch {
+      // private mode or storage blocked: settings just won't persist
+    }
+  }, 250);
 }

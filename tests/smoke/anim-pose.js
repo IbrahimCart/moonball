@@ -7,6 +7,7 @@
   const g = window.__streetball;
   const inp = g.input;
   inp.active = true;
+  g.player.faceRim = false; // keep the pose's facing for the screenshot
   g.trackCamera(window.STREETBALL_CAM || [0, 1.3, 4.6]);
   const pose = window.STREETBALL_POSE || 'idle';
   const wait = Number(window.STREETBALL_POSE_AT) || 2900;

@@ -42,7 +42,17 @@ export function makeCameraRig(renderer) {
   };
 
   const tmp = new THREE.Vector3();
+  const opts = { followDistance: 1, followHeight: 1 };
   return {
+    /** Settings > Game camera: field of view and follow-camera distance / height multipliers */
+    setOptions({ fov, followDistance, followHeight }) {
+      if (fov) {
+        camera.fov = fov;
+        camera.updateProjectionMatrix();
+      }
+      if (followDistance) opts.followDistance = followDistance;
+      if (followHeight) opts.followHeight = followHeight;
+    },
     camera,
     controls,
     setView,
@@ -77,9 +87,9 @@ export function makeCameraRig(renderer) {
         if (dist < 3) away.setLength(3); // don't swing wildly under the basket
         away.y = 0;
         away.normalize();
-        const back = 6.2 + Math.min(dist, 9) * 0.12;
+        const back = (6.2 + Math.min(dist, 9) * 0.12) * opts.followDistance;
         const wantPos = new THREE.Vector3(focus.x, 0, focus.z).addScaledVector(away, back);
-        wantPos.y = 3.4;
+        wantPos.y = 3.4 * opts.followHeight;
         const wantLook = new THREE.Vector3().lerpVectors(new THREE.Vector3(focus.x, 1.4, focus.z), HOOP.clone().setY(2.6), 0.45);
         if (ballPos && ballPos.y > 3.2) wantLook.y += (ballPos.y - 3.2) * 0.3; // tilt up for high shots
         const k = snap ? 1 : 1 - Math.exp(-dt * 4.5);

@@ -9,6 +9,19 @@ TCSS 490 Artifact 5 ("The Moonshot").
 
 Arrow keys / D-pad / left stick to choose, Enter / Space / A to start. **Esc** or the controller's **Menu** button comes back to it.
 
+## Settings
+
+Main menu > **Settings** (Esc or the controller's Menu button during play takes you to the menu). Everything saves automatically and applies straight away:
+
+- **Keyboard:** rebind every key. Click a key, press the new one (Backspace clears it, Esc cancels). A key can only do one thing.
+- **Controller:** rebind every button (sticks stay: left = move, right flick = moves), stick dead zone, vibration.
+- **Hand camera:** choose which webcam, mirror the preview, show/hide the preview, re-centre, and sensitivity (movement distance, swipe speed, pinch, shot timing compensation).
+- **Graphics:** quality, resolution, FPS counter, fullscreen.
+- **Game camera:** starting view, field of view, follow-camera distance and height.
+- **Gameplay:** face the rim when you stop, show the shot meter, show the controls line.
+
+Each tab has **Reset this tab**. The defaults are below.
+
 ## Freestyle controls
 
 | | Keyboard | Xbox controller |
@@ -57,6 +70,8 @@ npm test           # unit tests, no browser needed
 ## Hand mode (webcam gestures)
 
 Press **H** or the **Hands** button (top right) to switch it on; the camera starts only then, and stops when you switch it off. A small mirrored preview shows your hands. Nothing is recorded or sent anywhere; the hand tracker (Google's MediaPipe) runs on this computer.
+
+The line under the preview says what's happening, with a coloured dot: **green** = tracking your hands, **amber** = starting / checking / no hands in view, **red** = a problem. If it says the picture is **black**, the lens may be covered, a privacy switch may be on, another app may be using the camera, or Windows picked a virtual camera (OBS, Snap...): choose your real webcam in **Settings > Hand camera**.
 
 - **Left hand = joystick.** When hand mode starts, hold your left hand still for a second; that spot becomes the centre (the blue circle). Move your hand away from it to run that way (up = toward the hoop); push it far out to sprint. **G** re-centres.
 - **Right hand = actions.** **Pinch** (thumb and index finger) and hold to charge the shot, **open** to release. **Swipe** quickly in a direction for a dribble move (same directions as the right stick). **Make a fist** for a ball-machine pass.

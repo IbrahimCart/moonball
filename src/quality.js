@@ -6,10 +6,11 @@ export const PRESETS = Object.freeze({
   high: { shadows: true, maxPixelRatio: 2, shadowMapSize: 2048, anisotropy: 8 },
 });
 
-export function applyQuality(name, { renderer, scene, shadowLights }) {
+/** @param resolution  0.5..1, extra render-scale on top of the preset (Settings > Graphics) */
+export function applyQuality(name, { renderer, scene, shadowLights, resolution = 1 }) {
   const p = PRESETS[name] || PRESETS.high;
 
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, p.maxPixelRatio));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, p.maxPixelRatio) * resolution);
   renderer.setSize(window.innerWidth, window.innerHeight, false);
 
   const shadowsChanged = renderer.shadowMap.enabled !== p.shadows;

@@ -1,8 +1,8 @@
-// Main menu overlay: pick a mode with the mouse, keyboard (arrows + Enter) or controller
-// (D-pad / left stick + A). Disabled modes are skipped.
-export function makeMenu({ onStart }) {
+// Main menu overlay: pick a mode (or Settings) with the mouse, keyboard (arrows + Enter) or
+// controller (D-pad / left stick + A). Disabled entries are skipped.
+export function makeMenu({ onStart, onAction = () => {} }) {
   const el = document.getElementById('menu');
-  const buttons = [...el.querySelectorAll('button[data-mode]')];
+  const buttons = [...el.querySelectorAll('button[data-mode], button[data-action]')];
   let sel = buttons.findIndex((b) => !b.disabled);
 
   const paint = () => buttons.forEach((b, i) => b.classList.toggle('sel', i === sel));
@@ -13,16 +13,22 @@ export function makeMenu({ onStart }) {
     }
     paint();
   };
-  const start = () => {
+  const choose = () => {
     const b = buttons[sel];
     if (!b || b.disabled) return;
+    if (b.dataset.action) {
+      b.blur();
+      onAction(b.dataset.action);
+      return;
+    }
     menu.close();
     onStart(b.dataset.mode);
   };
   buttons.forEach((b, i) =>
     b.addEventListener('click', () => {
       sel = i;
-      start();
+      paint();
+      choose();
     })
   );
   paint();
@@ -43,7 +49,7 @@ export function makeMenu({ onStart }) {
     update(keys, pad) {
       if (keys.wasPressed('ArrowUp') || keys.wasPressed('KeyW') || pad?.up) step(-1);
       if (keys.wasPressed('ArrowDown') || keys.wasPressed('KeyS') || pad?.down) step(1);
-      if (keys.wasPressed('Enter') || keys.wasPressed('Space') || pad?.pass) start();
+      if (keys.wasPressed('Enter') || keys.wasPressed('Space') || pad?.select) choose();
     },
   };
   return menu;

@@ -7,6 +7,7 @@
   const g = window.__streetball;
   const inp = g.input;
   inp.active = true;
+  g.player.faceRim = false; // keep the pose's facing for the screenshot
   const facing = window.STREETBALL_MOVE_FACING ?? 0;
   g.player.placeAt(0, 3, facing);
   g.trackCamera(window.STREETBALL_CAM || [0, 1.3, 4.6]);
