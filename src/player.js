@@ -155,9 +155,12 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
     }
     let releasedNow = false;
     if (p.charging) {
-      p.chargeTime += dt;
-      const m = meterValue(p.chargeTime);
-      if (input.shootUp || m >= METER.max) releasedNow = true;
+      // let go: release at the value the meter showed last frame (what you saw), not one frame later
+      if (input.shootUp) releasedNow = true;
+      else {
+        p.chargeTime += dt;
+        if (meterValue(p.chargeTime) >= METER.max) releasedNow = true;
+      }
     }
 
     // jump physics (visual)

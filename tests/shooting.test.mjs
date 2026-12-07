@@ -96,17 +96,32 @@ test('a green release always goes in when open, even after sprinting into it', (
   }
 });
 
-test('a hard contest knocks most green releases off, a light one only a few', () => {
-  const from = releaseAt(-3, COURT.hoopZ + 4);
-  const makes = (contest) => {
-    let n = 0;
-    for (let seed = 1; seed <= 40; seed++) if (simulate(from, METER.sweet, { seed, contest }).scored) n++;
-    return n;
-  };
-  const open = makes(0);
-  const light = makes(0.2);
-  const hard = makes(1);
-  assert.equal(open, 40);
-  assert.ok(light >= 26, `light contest made ${light}/40`);
-  assert.ok(hard <= 20, `hard contest made ${hard}/40`);
+test('a contest shrinks the green, and anything inside the green you see still goes in', async () => {
+  const { greenHalf } = await import('../src/sim/shooting.js');
+  assert.equal(greenHalf(0), METER.perfectHalf);
+  assert.ok(greenHalf(0.5) < greenHalf(0.2));
+  assert.ok(greenHalf(1) > 0, 'never fully closed');
+  const spots = [[0, COURT.hoopZ + 2], [-3, COURT.hoopZ + 4], [0, COURT.hoopZ + 7.3], [6.9, COURT.baselineZ + 0.6]];
+  for (const contest of [0.3, 0.7, 1]) {
+    const edge = greenHalf(contest) * 0.95;
+    for (const [x, z] of spots) {
+      for (const meter of [METER.sweet - edge, METER.sweet, METER.sweet + edge]) {
+        for (const seed of [1, 2, 3]) {
+          const r = simulate(releaseAt(x, z), meter, { seed, contest, moving: true });
+          assert.equal(r.shot.grade, 'perfect');
+          assert.ok(r.scored, `contest ${contest} meter ${meter.toFixed(3)} from (${x}, ${z.toFixed(2)}) missed`);
+        }
+      }
+    }
+  }
+});
+
+test('a release that was green when open is not green under a heavy contest', () => {
+  const meter = METER.sweet + METER.perfectHalf * 0.9;
+  assert.equal(gradeRelease(meter).grade, 'perfect');
+  assert.equal(gradeRelease(meter, 1).grade, 'good');
+  // and from a three, that shot mostly misses now
+  let makes = 0;
+  for (let seed = 1; seed <= 30; seed++) if (simulate(releaseAt(0, COURT.hoopZ + 7.3), meter, { seed, contest: 1 }).scored) makes++;
+  assert.ok(makes < 22, `made ${makes}/30`);
 });

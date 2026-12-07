@@ -15,12 +15,20 @@ export function meterValue(holdSeconds) {
   return Math.max(0, holdSeconds) / METER.fillTime;
 }
 
-/** Grades a release. error < 0 means early (short), > 0 means late (long). */
-export function gradeRelease(value) {
+/** How much a full contest shrinks the green zone (0.75 = down to a quarter of its open size). */
+export const CONTEST_SHRINK = 0.75;
+
+/** Half-width of the green zone for a contest of 0 (open) .. 1 (smothered). The meter draws this. */
+export function greenHalf(contest = 0) {
+  return METER.perfectHalf * (1 - CONTEST_SHRINK * Math.max(0, Math.min(1, contest)));
+}
+
+/** Grades a release (against the green the contest left). error < 0 means early (short), > 0 late (long). */
+export function gradeRelease(value, contest = 0) {
   const error = value - METER.sweet;
   const a = Math.abs(error);
   let grade;
-  if (a <= METER.perfectHalf) grade = 'perfect';
+  if (a <= greenHalf(contest)) grade = 'perfect';
   else if (a <= METER.goodHalf) grade = 'good';
   else grade = error < 0 ? 'early' : 'late';
   return { error, grade };
@@ -76,30 +84,21 @@ function gaussian(rng) {
  * @param opts.contest   how well a defender contested it, 0 (open) .. 1 (smothered); see sim/contest.js
  * @param opts.rng       random function (0..1), injectable for tests
  *
- * A release in the green goes in, unless it's contested: then the contest is (roughly) the chance
- * the shot is knocked off line (PERFECT_CONTEST_MISS at a full contest). Outside the green,
- * timing, skill, moving and the contest all spread the shot.
+ * The contest shrinks the green zone (greenHalf). A release inside the green you see always goes
+ * in, contested or not. Outside it, timing, skill, moving and the contest all spread the shot.
  */
-export const PERFECT_CONTEST_MISS = 0.8;
 export function planShot(from, meter, { shooting = 0.5, moving = false, contest = 0, rng = Math.random } = {}) {
-  const { error, grade } = gradeRelease(meter);
+  const c = Math.max(0, Math.min(1, contest));
+  const { error, grade } = gradeRelease(meter, c);
   const dist = distanceToHoop(from.x, from.z);
   const skill = 1.25 - shooting * 0.5; // 1.0 at average, smaller is better
-  const c = Math.max(0, Math.min(1, contest));
 
   // depth error: early = short, late = long (metres at the rim)
   let depth = 0;
   let lateral = 0;
-  let knocked = false;
-  if (grade === 'perfect') {
-    // green: dead centre, unless the defender's contest knocks it off (short or long)
-    if (c > 0 && rng() < c * PERFECT_CONTEST_MISS) {
-      knocked = true;
-      depth = rng() < 0.5 ? -(0.3 + 0.12 * rng()) : 0.45 + 0.15 * rng();
-      lateral = (rng() - 0.5) * 0.2;
-    }
-  } else {
-    const beyond = Math.sign(error) * (Math.abs(error) - METER.perfectHalf);
+  if (grade !== 'perfect') {
+    // (green = dead centre: depth and lateral stay 0)
+    const beyond = Math.sign(error) * (Math.abs(error) - greenHalf(c));
     // Short misses hit the front rim quickly, while long ones get help from the back rim and board,
     // so late errors are scaled up more than early ones to keep both sides of the meter equally fair.
     const sideScale = error < 0 ? 0.55 : 1.6;
@@ -121,5 +120,5 @@ export function planShot(from, meter, { shooting = 0.5, moving = false, contest 
   };
   const angle = shotAngle(dist);
   const velocity = solveLaunch(from, target, angle);
-  return { grade, error, target, angle, velocity, contest: c, knocked, points: isThreePointer(from.x, from.z) ? 3 : 2 };
+  return { grade, error, target, angle, velocity, contest: c, green: greenHalf(c), points: isThreePointer(from.x, from.z) ? 3 : 2 };
 }

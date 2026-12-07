@@ -8,7 +8,7 @@ import { createGame, gainPossession, updateClear, scoreBasket, isOut, outOfBound
 import { CHECK, assignSpots, defendSpot, decideWithBall, pickReleaseMeter, choosePassTarget, stealChance, blockChance, isExposed, interceptChance } from './sim/teamAI.js';
 import { stepBall, isResting, launchBall, BALL_RADIUS } from './sim/ballPhysics.js';
 import { planPass, steerPass } from './sim/pass.js';
-import { meterValue } from './sim/shooting.js';
+import { meterValue, greenHalf, METER } from './sim/shooting.js';
 import { COURT } from './courtDims.js';
 import { contestFor } from './sim/contest.js';
 
@@ -346,7 +346,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       lastTouch = pl.team;
       shot = { team: pl.team, points: e.shot.points, by: pl, age: 0, blocked: false };
       pass = null;
-      hud.showContest(Math.round((e.shot.contest || 0) * 100), pl.isYou ? 'Your shot' : pl.team === 0 ? `${pl.name}'s shot` : `${pl.name}'s shot (your defense)`, pl.team === 0);
+      hud.showContest(Math.round((e.shot.contest || 0) * 100), pl.isYou ? 'Your shot' : pl.team === 0 ? `${pl.name}'s shot` : `${pl.name}'s shot (your defense)`, pl.team === 0, Math.round((greenHalf(e.shot.contest || 0) / METER.perfectHalf) * 100));
       if (pl.isYou) {
         const g = e.shot.grade;
         if (g === 'perfect') hud.flash('Perfect release', 'good');

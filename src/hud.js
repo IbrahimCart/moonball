@@ -1,6 +1,6 @@
 // HTML overlay: score, shot meter next to the player, and short messages.
 import * as THREE from 'three';
-import { METER } from './sim/shooting.js';
+import { METER, greenHalf } from './sim/shooting.js';
 
 export function makeHud() {
   const score = document.getElementById('score');
@@ -33,14 +33,18 @@ export function makeHud() {
       score.innerHTML = `<b>${us}<i>–</i>${them}</b><span>YOU · THEM</span><small>${rules}</small><small>${line}</small>`;
     },
     /** @param value meter value or null to hide; @param anchor world position to sit next to */
-    setMeter(value, anchor, camera) {
+    setMeter(value, anchor, camera, contest = 0) {
       if (value == null) {
         meter.classList.remove('on');
         return;
       }
       meter.classList.add('on');
       fill.style.height = pct(Math.min(value, METER.max));
-      const inGreen = Math.abs(value - METER.sweet) <= METER.perfectHalf;
+      // the contest shrinks the green zone (what you see is what counts)
+      const gh = greenHalf(contest);
+      zone.style.bottom = pct(METER.sweet - gh);
+      zone.style.height = pct(gh * 2);
+      const inGreen = Math.abs(value - METER.sweet) <= gh;
       fill.classList.toggle('green', inGreen);
       v.copy(anchor).project(camera);
       const x = (v.x * 0.5 + 0.5) * window.innerWidth;
@@ -53,10 +57,10 @@ export function makeHud() {
      * @param who     "Your shot", "Teammate 1's shot", ...
      * @param ourShot true if your team shot (a big contest is bad news), false if you defended
      */
-    showContest(pct, who, ourShot) {
+    showContest(pct, who, ourShot, greenPct = 100) {
       const level = pct >= 60 ? 'heavy' : pct >= 25 ? 'some' : 'open';
       const word = level === 'heavy' ? 'Heavily contested' : level === 'some' ? 'Contested' : 'Open';
-      contestEl.innerHTML = `<small>${who}</small><b>${word} · ${pct}%</b>`;
+      contestEl.innerHTML = `<small>${who}</small><b>${word} · ${pct}%</b><small>green window ${greenPct}%</small>`;
       const good = ourShot ? level !== 'heavy' : level !== 'open';
       contestEl.className = `on ${good ? 'good' : 'bad'}`;
       contestTimer = 2.2;

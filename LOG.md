@@ -496,6 +496,20 @@ Claude created the **private** repo `IbrahimCart/streetball-moonshot` with the G
   - `npm test` 131/131.
 - **Not tested:** whether AI defenders still tip enough passes in real games.
 
+## 2026-12-07: Second feedback round (steps 4k–4m, one branch each)
+
+**Prompt:** "when the other defenders' hands are up, there is a contest percentage, but the contest doesn't really reflect the green window size when timing the jump shot and when I green a jumper I still miss a green timed jump shot." I also asked for the reach (steal) on X on Xbox / square on PlayStation. While Claude was working, I added: "There is also no rebound animation or button to press to get a rebound... I just want an ability to jump for the rebound with triangle or Y."
+
+### 4k: The contest shrinks the green; green always goes in (branch `step-4k-green-window`)
+- **Before:** a contested green had a hidden chance of being knocked off (up to 80%), so a green on the meter could still miss.
+- **Now:** the contest **shrinks the green zone on the meter**, live while you rise, down to a quarter of its size at a full contest (`greenHalf` in `src/sim/shooting.js`). Anything released inside the green you see goes in, contested or not. The contest banner also shows "green window N%".
+- **Second cause of greens missing:** the release was graded one frame after you let go (the meter fills about 2% per frame), so a release at the edge of the green could count as late. Now it's graded at the value the meter last showed.
+- **Tested:**
+  - `npm test` 132/132. New: green releases right up to the edge of the shrunk green go in at 30%, 70% and 100% contests. A release that's green when open isn't green under a full contest.
+  - Electron (`tests/smoke/green-check.js`): 10 jumpers released on the frame the drawn meter reached the middle of the green, 5 open and 5 with a hands-up defender in my face. All 10 were graded perfect and all 10 went through the hoop (contest 92% on the guarded ones). The drawn green was 9.2% of the meter open and 2.9% guarded.
+  - Getting the check to run took four tries, all problems in the test script: it was too short, a basket's re-check took the ball, possession made later baskets not count, and my parked defender stole the ball.
+- **Not tested:** by hand.
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).

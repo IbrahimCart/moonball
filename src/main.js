@@ -428,7 +428,7 @@ renderer.setAnimationLoop((timestamp) => {
 
   rig.update(dt, player.pos, ball.p);
   anchor.set(player.pos.x, 1.6, player.pos.z);
-  hud.setMeter(settings.gameplay.showMeter ? player.meter() : null, anchor, rig.camera);
+  hud.setMeter(settings.gameplay.showMeter ? player.meter() : null, anchor, rig.camera, player.contest);
   hud.update(dt);
 
   renderer.render(scene, rig.camera);
