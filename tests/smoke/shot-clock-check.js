@@ -3,7 +3,7 @@
 // Run with STREETBALL_SMOKE_WAIT=15000.
 (() => {
   const g = window.__streetball;
-  g.startMode('3v3');
+  g.startMode('2v2'); // the 12 s half-court clock (3v3 is full court, 24 s)
   const t = g.team;
   g.input.active = true;
   const log = [];

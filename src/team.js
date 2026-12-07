@@ -6,6 +6,8 @@
 // 3v3 is played full court (sim/layout.js): your team attacks the near hoop, the other team the far
 // one, nobody takes it back, and after a basket the other team inbounds under it. The AI works in the
 // frame of the hoop being attacked (toFrame/fromFrame), so the half-court AI numbers work at both ends.
+// Dead balls (a basket, out of bounds, a shot clock violation): the whistle, then a player of the team
+// getting the ball walks to it, carries it out of bounds (where sim/inbound.js says) and passes it in.
 import { makePlayer, REACH_TIME } from './player.js';
 import { createGame, gainPossession, updateClear, scoreBasket, isOut, outOfBounds, tickClock, resetClock, shotClockViolation } from './sim/teamRules.js';
 import { CHECK, assignSpots, defendSpot, decideWithBall, pickReleaseMeter, choosePassTarget, stealChance, blockChance, isExposed, interceptChance } from './sim/teamAI.js';
@@ -15,7 +17,8 @@ import { meterValue, greenHalf, METER, distanceToHoop, isThreePointer } from './
 import { COURT } from './courtDims.js';
 import { contestFor } from './sim/contest.js';
 import { LOW_GRAB, HIGH_GRAB } from './sim/rebound.js';
-import { toFrame, fromFrame, courtEndZ, MIRROR } from './sim/layout.js';
+import { toFrame, fromFrame, courtEndZ } from './sim/layout.js';
+import { inboundSpot, receiverSpots } from './sim/inbound.js';
 import { lineup, aiShootSkill, shotKind, defenseScale, stripScale, tipScale, threeOpenness } from './sim/roles.js';
 
 // Both teams have the same lineup of roles (sim/roles.js). Your team wears white and orange, the
@@ -36,8 +39,9 @@ const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  * @param o.rumble  (weak, strong, ms) controller rumble
  * @param o.onOver  called a few seconds after someone reaches 21
  * @param o.youRole which role of the lineup you play (0 = Player 1); teammates take the others
+ * @param o.sound   sound effects (whistle)
  */
-export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, onOver = () => {}, youRole = 0 }) {
+export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, onOver = () => {}, youRole = 0, sound = { whistle() {} } }) {
   const game = createGame(mode);
   const n = game.size;
   const all = [];
@@ -63,7 +67,6 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
   const W = (p, h) => fromFrame(p, h);
   /** a facing angle in the frame of hoop h, in the world (the mirror is a half turn) */
   const WF = (facing, h) => (h ? facing + Math.PI : facing);
-  let inboundNext = false; // full court: after a basket, inbound under it instead of a check at the top
   const R = (pl, k) => pl.p.ratings?.[k] ?? 80;
   const team = (t) => all.filter((x) => x.team === t);
   const manOf = (pl) => all.find((x) => x.team !== pl.team && x.slot === pl.slot); // matchups by slot
@@ -73,7 +76,9 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
 
   let shot = null; // {team, points, by, age, blocked}: a shot in the air
   let pass = null; // {to, age, grace}: a pass in the air (only the receiver can catch it at first)
-  let resetIn = 0; // seconds until the ball is checked at the top after a basket
+  // a dead ball being walked out and inbounded: {kind, spot, phase: 'whistle'|'fetch'|'walk'|'set', t,
+  // inb (the inbounder), carry (has it in their hands), callFor (you asked for the inbound pass)}
+  let dead = null;
   let freeze = 0; // short pause at the check
   let overT = 0;
   let looseT = 0;
@@ -124,39 +129,113 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
   }
 
   /**
-   * Full court, after a basket: the team that was scored on inbounds under that hoop (their own
-   * baseline) and brings it up; the team that scored drops back on defense.
+   * The whistle: the ball is dead. `kind` 'basket' | 'top' | 'out' | 'violation' (sim/inbound.js),
+   * `hoop` the hoop a basket went through, `at` where the ball went dead. game.offense already says
+   * who gets it.
    */
-  function setupInbound(off) {
-    game.offense = off;
-    const h = hoopOf(off);
-    const offense = team(off);
-    const handler = offense.find((x) => x.slot === 0) || offense[0];
-    const others = offense.filter((x) => x !== handler);
-    const base = MIRROR - COURT.baselineZ; // their own baseline, in their frame
-    const at = (pl, p, facing) => {
-      const w = W(p, h);
-      place(pl, w.x, w.z, WF(facing, h));
-    };
-    at(handler, { x: 1.2, z: base - 1.0 }, Math.PI);
-    others.forEach((x, i) => at(x, { x: i ? -3.5 : 3.5, z: base - 5 - i * 3 }, Math.PI));
-    // defenders back in their own half, picking up their men
-    for (const d of team(1 - off)) {
-      const man = manOf(d);
-      const s = defendSpot(F(man.p.pos, h), false, F(handler.p.pos, h));
-      at(d, { x: s.x, z: Math.min(s.z, COURT.halfLineZ + 2) }, 0);
-    }
-    handler.p.hasBall = true;
-    handler.p.dribblePhase = 0;
-    lastTouch = off;
-    ball.p = { x: handler.p.pos.x, y: 1, z: handler.p.pos.z };
-    ball.v = { x: 0, y: 0, z: 0 };
+  function deadBall(kind, hoop = 0, at = ball.p) {
+    sound.whistle(kind === 'basket' ? 'short' : kind === 'violation' ? 'long' : 'double');
+    const spot = inboundSpot(kind, { x: at.x, z: at.z }, { full: game.full, hoop });
+    dead = { kind, spot, phase: 'whistle', t: 0, inb: null, carry: false, callFor: false };
     shot = null;
     pass = null;
-    freeze = 0.6;
-    holdTime = 0;
-    hud.flash(off === 0 ? 'Your ball: bring it up' : 'Their ball', 'info');
-    showScore();
+    for (const x of all) Object.assign(x.p, { hasBall: false, charging: false, move: null, screening: false, boxOut: false, deny: 0, pickupCooldown: 1 });
+  }
+
+  /** your pass target: Teammate 1 / 2 by their button, else the one toward the stick (or where you face) */
+  function aimedMate(me, input, camYaw, mates) {
+    if (input.mate1 && mates[0]) return mates[0];
+    if (input.mate2 && mates[1]) return mates[1];
+    if (!input.pass || !mates.length) return null;
+    let dir = {
+      x: -Math.sin(camYaw) * input.forward + Math.cos(camYaw) * input.right,
+      z: -Math.cos(camYaw) * input.forward - Math.sin(camYaw) * input.right,
+    };
+    if (Math.hypot(dir.x, dir.z) < 0.2) dir = { x: Math.sin(me.facing), z: Math.cos(me.facing) };
+    const i = choosePassTarget(me.pos, dir, mates.map((m) => ({ x: m.p.pos.x, z: m.p.pos.z, open: openness(m) })));
+    return mates[i] || null;
+  }
+
+  /** Runs the dead ball: whistle -> walk to the ball -> walk it out -> pass it in. */
+  function stepDead(dt, youInput, camYaw) {
+    const d = dead;
+    d.t += dt;
+    const off = team(game.offense);
+    if (d.phase === 'whistle') {
+      // everyone pulls up; the nearest player of the team getting the ball goes to get it
+      if (d.t > 0.7) {
+        d.phase = 'fetch';
+        d.t = 0;
+        d.inb = off.reduce((a, x) => (!a || flat(x.p.pos, ball.p) < flat(a.p.pos, ball.p) ? x : a), null);
+        if (d.inb.isYou) hud.flash('You take it out', 'info');
+      }
+    } else if (d.phase === 'fetch') {
+      if ((flat(d.inb.p.pos, ball.p) < 0.75 && ball.p.y < 1.6) || d.t > 6) {
+        d.phase = 'walk';
+        d.t = 0;
+        d.carry = true;
+      }
+    } else if (d.phase === 'walk') {
+      if (flat(d.inb.p.pos, d.spot) < 0.3 || d.t > 8) {
+        d.phase = 'set';
+        d.t = 0;
+        if (d.inb.isYou) hud.flash('Inbound it: pass', 'info');
+      }
+    } else if (d.t > 0.35) {
+      // set out of bounds, facing in: pass it in
+      const mates = off.filter((x) => x !== d.inb);
+      let to = null;
+      if (d.inb.isYou) {
+        to = aimedMate(d.inb.p, youInput, camYaw, mates);
+        if (!to && d.t > 4) to = mates.reduce((a, x) => (!a || openness(x) > openness(a) ? x : a), null);
+      } else if (d.callFor && mates.includes(all[0])) to = all[0];
+      else if (d.t > 0.9) {
+        // the most open teammate (you, if you're about as open as the best)
+        const score = (x) => openness(x) + (x.isYou ? 0.4 : 0);
+        to = mates.reduce((a, x) => (!a || score(x) > score(a) ? x : a), null);
+      }
+      if (to) {
+        d.inb.p.hasBall = true;
+        d.inb.p.pickupCooldown = 0;
+        passBall(d.inb, to);
+        d.inb.p.faceTarget = null;
+        dead = null;
+      }
+    }
+  }
+
+  /** Stick input for a player while the ball is dead (you move freely unless you're taking it out). */
+  function deadInput(pl, youInput) {
+    const d = dead;
+    const me = pl.p;
+    const idle = { forward: 0, right: 0, sprint: false, shootDown: false, shootUp: false };
+    Object.assign(me, { deny: 0, boxOut: false, screening: false });
+    if (pl.isYou && pl !== d.inb) {
+      if (youInput.pass && game.offense === pl.team) d.callFor = true; // call for the inbound
+      return { ...idle, forward: youInput.forward, right: youInput.right, sprint: youInput.sprint };
+    }
+    if (d.phase === 'whistle') return idle;
+    let target = null;
+    if (pl === d.inb) target = d.phase === 'fetch' ? ball.p : d.phase === 'walk' ? d.spot : null;
+    else if (pl.team === game.offense) {
+      // get open for the inbound: a few metres in, one each side
+      const mates = team(pl.team).filter((x) => x !== d.inb);
+      target = receiverSpots(d.spot, mates.length)[mates.indexOf(pl)];
+    } else {
+      const man = manOf(pl);
+      const h = hoopOf(1 - pl.team); // the hoop this player defends
+      if (man === d.inb) target = { x: d.spot.x + d.spot.inward.x * 1.2, z: d.spot.z + d.spot.inward.z * 1.2 };
+      else target = W(defendSpot(F(man.p.pos, h), false, F(d.spot, h)), h);
+    }
+    if (!target) return idle;
+    if (pl !== d.inb) target = { x: Math.max(-COURT.halfWidth + 0.5, Math.min(COURT.halfWidth - 0.5, target.x)), z: Math.max(COURT.baselineZ + 0.5, Math.min(courtEndZ() - 0.5, target.z)) };
+    const handsUp = manOf(pl) === d.inb && d.phase === 'set';
+    const dx = target.x - me.pos.x;
+    const dz = target.z - me.pos.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.2) return { ...idle, handsUp };
+    const k = 0.55 * Math.min(1, dist / 0.8); // a brisk walk (about 2.9 m/s)
+    return { ...idle, right: (dx / dist) * k, forward: (-dz / dist) * k, handsUp };
   }
 
   function showScore() {
@@ -283,19 +362,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     const me = pl.p;
     const mates = team(0).filter((x) => !x.isYou);
     if (me.hasBall && !me.charging && !me.finish && me.jump === 0) {
-      let to = null;
-      if (input.mate1 && mates[0]) to = mates[0];
-      else if (input.mate2 && mates[1]) to = mates[1];
-      else if (input.pass && mates.length) {
-        // toward where you're pushing the stick, else where you face
-        let dir = {
-          x: -Math.sin(camYaw) * input.forward + Math.cos(camYaw) * input.right,
-          z: -Math.cos(camYaw) * input.forward - Math.sin(camYaw) * input.right,
-        };
-        if (Math.hypot(dir.x, dir.z) < 0.2) dir = { x: Math.sin(me.facing), z: Math.cos(me.facing) };
-        const i = choosePassTarget(me.pos, dir, mates.map((m) => ({ x: m.p.pos.x, z: m.p.pos.z, open: openness(m) })));
-        to = mates[i] || null;
-      }
+      const to = aimedMate(me, input, camYaw, mates);
       if (to) passBall(pl, to);
     } else if (!me.hasBall && holder && holder.team === 0 && !holder.isYou) {
       // call for the ball: the teammate passes it to you
@@ -398,7 +465,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
         const bl = Math.hypot(bx, bz) || 1;
         target = { x: me.pos.x + (bx / bl) * Math.min(1, bl), z: me.pos.z + (bz / bl) * Math.min(1, bl) };
       }
-      else if (resetIn <= 0 && !pass && boxPhase() && distanceToHoop(me.pos.x, me.pos.z, shot.hoop) < 5.5) {
+      else if (!dead && !pass && boxPhase() && distanceToHoop(me.pos.x, me.pos.z, shot.hoop) < 5.5) {
         // a shot is up: find your man and get between him and the rim, back into him
         const man = manOf(pl);
         const rim = W({ x: 0, z: COURT.hoopZ }, shot.hoop);
@@ -407,7 +474,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
         const ul = Math.hypot(ux, uz) || 1;
         target = { x: man.p.pos.x + (ux / ul) * 0.65, z: man.p.pos.z + (uz / ul) * 0.65 };
         me.boxOut = true;
-      } else if (resetIn <= 0 && !pass && isChaser(pl)) {
+      } else if (!dead && !pass && isChaser(pl)) {
         const high = shot && ball.p.y > 2.4;
         target = high ? W({ x: F(me.pos, shot.hoop).x * 0.3, z: COURT.hoopZ + 1.6 }, shot.hoop) : { x: ball.p.x + ball.v.x * 0.25, z: ball.p.z + ball.v.z * 0.25 };
         sprint = true;
@@ -418,7 +485,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       }
       if (shot && shot.team !== pl.team && shot.age < 0.6 && flat(shot.by.p.pos, me.pos) < 2.4) out.handsUp = true;
       // jump for a rebound: a ball coming down overhead, close by (too high to grab standing)
-      if (resetIn <= 0 && !pass && ball.v.y < 0 && ball.p.y > LOW_GRAB && ball.p.y < 2.9 && flat(ball.p, me.pos) < 1.2) out.jump = true;
+      if (!dead && !pass && ball.v.y < 0 && ball.p.y > LOW_GRAB && ball.p.y < 2.9 && flat(ball.p, me.pos) < 1.2) out.jump = true;
       // reach for a pass going by
       // (not right at the release: the passer protects it as it leaves the hands)
       if (pass && pass.from.team !== pl.team && pass.age > 0.18 && flat(ball.p, me.pos) < 1.05 && ball.p.y < 2.3 && Math.random() < dt * 2.2) tryDefend(pl, null);
@@ -502,7 +569,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
   }
 
   function onBasket(e) {
-    if (!shot || shot.blocked || resetIn > 0) return;
+    if (!shot || shot.blocked || dead) return;
     if ((e.hoop ?? 0) !== shot.hoop) return; // (through the other team's hoop: nothing)
     const s = shot;
     shot = null;
@@ -514,20 +581,19 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       if (r.winner != null) {
         hud.flash(r.winner === 0 ? `You win ${game.score[0]}–${game.score[1]}!` : `They win ${game.score[1]}–${game.score[0]}`, r.winner === 0 ? 'good' : 'bad');
         if (r.winner === 0) rumble(0.5, 1, 500);
-      } else {
-        resetIn = 1.3;
-        inboundNext = game.full;
-      }
+        sound.whistle('long');
+      } else deadBall('basket', s.hoop);
     } else if (r.reason === 'clear') {
       hud.flash('No basket: take it back first', 'bad');
-      resetIn = 1.3;
+      deadBall('top');
     }
     showScore();
   }
 
   /** Out of bounds: the ball landed or hit the fence outside the lines, or `stepper` walked out with it. */
   function callOut(stepper) {
-    if (resetIn > 0 || game.winner != null) return;
+    if (dead || game.winner != null) return;
+    const at = stepper ? { x: stepper.p.pos.x, z: stepper.p.pos.z } : { x: ball.p.x, z: ball.p.z };
     const loser = stepper ? stepper.team : lastTouch;
     const next = outOfBounds(game, loser);
     if (stepper) Object.assign(stepper.p, { hasBall: false, charging: false, move: null, pickupCooldown: 1.5 });
@@ -535,7 +601,12 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     pass = null;
     counts.outs[loser]++;
     hud.flash(`Out of bounds${stepper ? (stepper.isYou ? ': you stepped out' : `: ${stepper.name} stepped out`) : ''} · ${next === 0 ? 'your' : 'their'} ball`, next === 0 ? 'good' : 'bad');
-    resetIn = 1.1;
+    deadBall('out', 0, at);
+    // stepped out with it: the ball drops where they stood
+    if (stepper) {
+      ball.p = { x: at.x, y: 0.5, z: at.z };
+      ball.v = { x: 0, y: 0, z: 0 };
+    }
     showScore();
   }
 
@@ -549,14 +620,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
         onOver();
       }
     }
-    if (resetIn > 0) {
-      resetIn -= dt;
-      if (resetIn <= 0) {
-        if (inboundNext) setupInbound(game.offense);
-        else setup(game.offense);
-        inboundNext = false;
-      }
-    }
+    if (dead) stepDead(dt, youInput, camYaw);
     const holder = all.find((x) => x.p.hasBall) || null;
     if (holder !== lastHolder) {
       lastHolder = holder;
@@ -569,13 +633,11 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     if (shot) shot.age += dt;
     // shot clock: runs while the offense has the ball or it's loose; stops while a shot is up
     const shotUp = shot && !shot.blocked && !holder;
-    if (freeze <= 0 && resetIn <= 0 && game.winner == null && !shotUp && tickClock(game, dt)) {
+    if (freeze <= 0 && !dead && game.winner == null && !shotUp && tickClock(game, dt)) {
       const next = shotClockViolation(game);
-      for (const x of all) Object.assign(x.p, { hasBall: false, charging: false, move: null, pickupCooldown: 1.5 });
-      shot = null;
-      pass = null;
+      const at = holder ? { x: holder.p.pos.x, z: holder.p.pos.z } : { x: ball.p.x, z: ball.p.z };
       hud.flash(`Shot clock violation · ${next === 0 ? 'your' : 'their'} ball`, next === 0 ? 'good' : 'bad');
-      resetIn = 1.1;
+      deadBall('violation', 0, at);
     }
     hud.setShotClock(game.winner == null ? game.clock : null);
     if (pass) {
@@ -583,12 +645,13 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       if (pass.age > 2) pass = null;
     }
 
-    ballFree = !holder && resetIn <= 0 && game.winner == null;
+    ballFree = !holder && !dead && game.winner == null;
     const idle = { forward: 0, right: 0, sprint: false, shootDown: false, shootUp: false };
     for (const pl of all) {
       pl.ai.stealCd = Math.max(0, pl.ai.stealCd - dt);
       let inp;
       if (freeze > 0 || game.winner != null) inp = { ...idle, shootUp: pl.p.charging };
+      else if (dead) inp = deadInput(pl, youInput);
       else if (pl.isYou) inp = youControls(pl, youInput, holder, camYaw);
       else inp = aiControls(pl, dt, holder);
       // a pass in the air is the receiver's: others have to tip it (steal button) or wait until it's missed
@@ -650,12 +713,26 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
 
     // a pass in the air keeps steering to the receiver's chest (until it's caught or tipped)
     for (const pl of all) pl.p.catchReady = Boolean(pass && pass.to === pl && !pl.p.hasBall);
+    // a dead ball: the inbounder carries it in both hands, and faces in once out of bounds
+    const carrier = dead && dead.carry ? dead.inb.p : null;
+    if (dead && dead.inb && dead.phase === 'set') dead.inb.p.faceTarget = { x: dead.spot.x + dead.spot.inward.x * 5, z: dead.spot.z + dead.spot.inward.z * 5 };
+    if (carrier) {
+      carrier.catchReady = true;
+      ball.p = { x: carrier.pos.x + Math.sin(carrier.facing) * 0.33, y: 1.12 * carrier.rig.height, z: carrier.pos.z + Math.cos(carrier.facing) * 0.33 };
+      ball.v = { x: 0, y: 0, z: 0 };
+    }
     if (pass && !all.some((x) => x.p.hasBall) && pass.age < pass.time) {
       const r = pass.to.p;
       ball.v = steerPass(ball.p, r.pos, r.vel, pass.time - pass.age, 1.2 * r.rig.height);
     }
     // the ball flies on its own when nobody holds it
-    if (!all.some((x) => x.p.hasBall)) {
+    if (!all.some((x) => x.p.hasBall) && !carrier) {
+      // a dead ball rolls to a stop sooner
+      if (dead && ball.p.y < 0.4) {
+        const k = Math.exp(-2.5 * dt);
+        ball.v.x *= k;
+        ball.v.z *= k;
+      }
       const ev = stepBall(ball, dt, []);
       for (const e of ev) if (e.type === 'score') onBasket(e);
       if (shot && ev.some((e) => e.type === 'rim')) shot.rim = true;
@@ -663,7 +740,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       if (hitFence || (ball.p.y <= BALL_RADIUS + 0.03 && isOut(ball.p.x, ball.p.z, game.full))) callOut(null);
       // stuck somewhere: give it to the nearest player
       looseT = isResting(ball) ? looseT + dt : 0;
-      if (looseT > 3 && resetIn <= 0) {
+      if (looseT > 3 && !dead) {
         looseT = 0;
         const near = all.reduce((a, x) => (!a || flat(x.p.pos, ball.p) < flat(a.p.pos, ball.p) ? x : a), null);
         ball.p = { x: near.p.pos.x, y: 0.8, z: near.p.pos.z };
@@ -687,6 +764,10 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     game,
     counts,
     players: all,
+    /** the dead ball being walked out and inbounded, or null (for checks) */
+    get dead() {
+      return dead;
+    },
     get holder() {
       return all.find((x) => x.p.hasBall) || null;
     },

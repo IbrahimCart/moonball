@@ -72,14 +72,20 @@ test('out of bounds: past the sidelines, the baseline or the half-court line', a
   assert.equal(isOut(0, COURT.halfLineZ + 0.1), true);
 });
 
-test('the team that touched it last loses it, and nobody has to take it back', async () => {
+test('the team that touched it last loses it; on a half court a change of teams means take it back', async () => {
   const { outOfBounds } = await import('../src/sim/teamRules.js');
   const g = createGame('2v2');
   gainPossession(g, 1); // their ball, still to be taken back
   assert.equal(outOfBounds(g, 1), 0);
   assert.equal(g.offense, 0);
-  assert.equal(g.needsClear, false);
+  assert.equal(g.needsClear, true, 'a turnover: ours to take back');
+  g.needsClear = false;
   assert.equal(outOfBounds(g, 1), 0, 'their touch again: still ours');
+  assert.equal(g.needsClear, false, 'kept it: nothing to take back');
+  const f = createGame('3v3');
+  outOfBounds(f, 0);
+  assert.equal(f.offense, 1);
+  assert.equal(f.needsClear, false, 'full court: never');
 });
 
 test('shot clock: 12 s on the half court, runs out once, resets on turnovers, baskets and outs', async () => {

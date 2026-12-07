@@ -20,6 +20,7 @@ import { makeBallTexture } from './textures.js';
 import { makeKeyboard } from './input.js';
 import { makePlayer } from './player.js';
 import { makeHud } from './hud.js';
+import { makeSound } from './sound.js';
 import { readPad, pickPad } from './sim/gamepad.js';
 import { keyLabel, padLabel } from './sim/settingsCore.js';
 import { createBall, stepBall, isResting, BALL_RADIUS } from './sim/ballPhysics.js';
@@ -42,6 +43,7 @@ const env = buildEnvironment(scene);
 const rig = makeCameraRig(renderer);
 const fps = makeFpsMeter(fpsEl);
 const hud = makeHud();
+const sound = makeSound(); // whistle (made in code with Web Audio)
 const keys = makeKeyboard();
 
 // ----- ball -----
@@ -93,7 +95,7 @@ function startMode(m, youRole = 0) {
   player.hoop = 0; // your team always attacks the near hoop
   player.faceTarget = null;
   if (isTeamMode(m)) {
-    teamGame = makeTeamGame({ scene, mode: m, you: player, ball, hud, rumble, youRole, onOver: () => openMenu({ over: true }) });
+    teamGame = makeTeamGame({ scene, mode: m, you: player, ball, hud, rumble, youRole, sound, onOver: () => openMenu({ over: true }) });
   } else {
     player.setLook(YOU_LOOK, null); // back to your own astronaut, average ratings
     player.placeAt(0, 2.5);
