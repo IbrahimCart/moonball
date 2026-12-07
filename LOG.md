@@ -392,6 +392,27 @@ Claude created the **private** repo `IbrahimCart/streetball-moonshot` with the G
   - the "Teammate 1/2" labels over heads;
   - the team-pick roster menu.
 
+## 2026-12-07: Feedback round on the team games (steps 4b–4h, one branch each)
+
+**Prompt:** After playing, I said the game mode works and listed what to add:
+- a contest system with hands up on the right stick;
+- the contest % shown at the top;
+- reach steals on passes and on moves that expose the ball;
+- out of bounds;
+- passer and receiver syncing up on passes;
+- resuming after Esc;
+- green releases that still miss;
+- a shot clock.
+
+### 4b: Green means bucket (branch `step-4b-green-shots`)
+- **Why greens missed:**
+  - Shooting while sprinting, or with any player within 1.3 m, added random spread even to perfect releases.
+  - The ball also picked up 15% of the shooter's running speed after it left the hand.
+- **Now:** a release in the green goes in, unless a defender contests it. Then the contest is roughly the chance the shot gets knocked off line (80% at a full contest). Timing, skill, moving and the contest still spread shots outside the green. The momentum carry is gone.
+- **Tested:** `npm test` 118/118. New tests:
+  - 75 open green shots from 5 spots (edges and centre of the green, sprinting, weak shooter) all go in.
+  - Contested greens from one spot: 40/40 go in at 0%, at least 26/40 at 20%, at most 20/40 at 100%.
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).

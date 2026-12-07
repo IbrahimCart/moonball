@@ -45,7 +45,7 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
     pickupCooldown: 0,
     catchRange: PICKUP_RANGE, // widened briefly for passes from the ball machine
     faceRim: true, // turn to face the rim when standing still (Settings > Gameplay)
-    contested: false, // a defender is close (team games): the shot spreads like a moving shot
+    contest: 0, // how well the nearest defenders contest a shot right now, 0..1 (team games; set by team.js)
   };
 
   const handWorld = new THREE.Vector3();
@@ -247,14 +247,11 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
       p.jump = 0.001;
       rig.armR.hand.getWorldPosition(handWorld);
       const from = { x: ball.p.x, y: Math.max(ball.p.y, handWorld.y), z: ball.p.z };
-      const shot = planShot(from, m, { shooting: p.shooting, moving: p.sprintAtStart || p.contested });
+      const shot = planShot(from, m, { shooting: p.shooting, moving: p.sprintAtStart, contest: p.contest });
       shot.points = isThreePointer(p.pos.x, p.pos.z) ? 3 : 2; // judged by the feet, not the ball
-      if (shot.velocity) {
-        launchBall(ball, from, shot.velocity);
-        // a little backspin feel: carry some of the player's momentum
-        ball.v.x += p.vel.x * 0.15;
-        ball.v.z += p.vel.z * 0.15;
-      }
+      // (the ball leaves exactly on the planned line: no running momentum is added, so a green
+      // release stays a make)
+      if (shot.velocity) launchBall(ball, from, shot.velocity);
       p.hasBall = false;
       p.pickupCooldown = 0.6;
       p.lastShot = { ...shot, meter: m, feet: { x: p.pos.x, z: p.pos.z } };

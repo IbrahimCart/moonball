@@ -371,7 +371,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       else if (pl.isYou) inp = youControls(pl, youInput, holder, camYaw);
       else inp = aiControls(pl, dt, holder);
       inp.canPickup = ballFree && (!pass || pass.age > pass.grace || pass.to === pl);
-      pl.p.contested = opponents(pl).some((o) => flat(o.p.pos, pl.p.pos) < 1.3);
+      pl.p.contest = opponents(pl).some((o) => flat(o.p.pos, pl.p.pos) < 1.3) ? 0.3 : 0; // replaced by real contests (sim/contest.js)
       const ev = [];
       pl.p.update(dt, inp, pl.isYou ? camYaw : 0, ball, ev);
       for (const e of ev) onEvent(pl, e);
@@ -423,7 +423,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
 
   function dispose() {
     for (const x of all) if (!x.isYou) scene.remove(x.p.rig.root);
-    you.contested = false;
+    you.contest = 0;
     you.catchRange = PICKUP_RANGE;
   }
 

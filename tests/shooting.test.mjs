@@ -83,3 +83,30 @@ test('a shot counts once, with 3 points from behind the arc', () => {
   assert.equal(r.shot.points, 3);
   assert.equal(r.events.filter((e) => e.type === 'score').length, 1);
 });
+
+test('a green release always goes in when open, even after sprinting into it', () => {
+  const spots = [[0, COURT.hoopZ + 2], [-3, COURT.hoopZ + 3], [0, COURT.hoopZ + 7.3], [-5, COURT.hoopZ + 5], [6.9, COURT.baselineZ + 0.6]];
+  for (const [x, z] of spots) {
+    for (const meter of [METER.sweet - METER.perfectHalf * 0.95, METER.sweet, METER.sweet + METER.perfectHalf * 0.95]) {
+      for (const seed of [1, 2, 3, 4, 5]) {
+        const r = simulate(releaseAt(x, z), meter, { seed, moving: true, shooting: 0.3 });
+        assert.ok(r.scored, `green shot from (${x}, ${z.toFixed(2)}) meter ${meter.toFixed(3)} seed ${seed} missed`);
+      }
+    }
+  }
+});
+
+test('a hard contest knocks most green releases off, a light one only a few', () => {
+  const from = releaseAt(-3, COURT.hoopZ + 4);
+  const makes = (contest) => {
+    let n = 0;
+    for (let seed = 1; seed <= 40; seed++) if (simulate(from, METER.sweet, { seed, contest }).scored) n++;
+    return n;
+  };
+  const open = makes(0);
+  const light = makes(0.2);
+  const hard = makes(1);
+  assert.equal(open, 40);
+  assert.ok(light >= 26, `light contest made ${light}/40`);
+  assert.ok(hard <= 20, `hard contest made ${hard}/40`);
+});

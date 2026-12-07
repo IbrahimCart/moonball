@@ -73,27 +73,43 @@ function gaussian(rng) {
  * @param meter     meter value at release
  * @param opts.shooting  player's shooting rating 0..1 (0.5 = average)
  * @param opts.moving    true if the player was sprinting when they started the shot
+ * @param opts.contest   how well a defender contested it, 0 (open) .. 1 (smothered); see sim/contest.js
  * @param opts.rng       random function (0..1), injectable for tests
+ *
+ * A release in the green goes in, unless it's contested: then the contest is (roughly) the chance
+ * the shot is knocked off line (PERFECT_CONTEST_MISS at a full contest). Outside the green,
+ * timing, skill, moving and the contest all spread the shot.
  */
-export function planShot(from, meter, { shooting = 0.5, moving = false, rng = Math.random } = {}) {
+export const PERFECT_CONTEST_MISS = 0.8;
+export function planShot(from, meter, { shooting = 0.5, moving = false, contest = 0, rng = Math.random } = {}) {
   const { error, grade } = gradeRelease(meter);
   const dist = distanceToHoop(from.x, from.z);
   const skill = 1.25 - shooting * 0.5; // 1.0 at average, smaller is better
+  const c = Math.max(0, Math.min(1, contest));
 
   // depth error: early = short, late = long (metres at the rim)
   let depth = 0;
-  let lateralSd = 0.012 * skill;
-  if (grade !== 'perfect') {
+  let lateral = 0;
+  let knocked = false;
+  if (grade === 'perfect') {
+    // green: dead centre, unless the defender's contest knocks it off (short or long)
+    if (c > 0 && rng() < c * PERFECT_CONTEST_MISS) {
+      knocked = true;
+      depth = rng() < 0.5 ? -(0.3 + 0.12 * rng()) : 0.45 + 0.15 * rng();
+      lateral = (rng() - 0.5) * 0.2;
+    }
+  } else {
     const beyond = Math.sign(error) * (Math.abs(error) - METER.perfectHalf);
     // Short misses hit the front rim quickly, while long ones get help from the back rim and board,
     // so late errors are scaled up more than early ones to keep both sides of the meter equally fair.
     const sideScale = error < 0 ? 0.55 : 1.6;
     depth = beyond * (1.25 + 0.09 * dist) * skill * sideScale;
-    lateralSd = (0.03 + Math.abs(error) * 0.35) * skill;
+    let lateralSd = (0.03 + Math.abs(error) * 0.35) * skill;
+    if (moving) lateralSd += 0.08;
+    lateralSd += c * 0.12;
+    depth += gaussian(rng) * (0.015 * skill + c * 0.08);
+    lateral = gaussian(rng) * lateralSd;
   }
-  if (moving) lateralSd += 0.08;
-  depth += gaussian(rng) * 0.015 * skill;
-  const lateral = gaussian(rng) * lateralSd;
 
   // aim point at rim height, moved along / across the shot direction
   const dirX = (0 - from.x) / (dist || 1);
@@ -105,5 +121,5 @@ export function planShot(from, meter, { shooting = 0.5, moving = false, rng = Ma
   };
   const angle = shotAngle(dist);
   const velocity = solveLaunch(from, target, angle);
-  return { grade, error, target, angle, velocity, points: isThreePointer(from.x, from.z) ? 3 : 2 };
+  return { grade, error, target, angle, velocity, contest: c, knocked, points: isThreePointer(from.x, from.z) ? 3 : 2 };
 }
