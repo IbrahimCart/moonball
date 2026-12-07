@@ -60,7 +60,7 @@ html, body {
   left: 16px;
   bottom: 34px;
   width: 256px;
-  height: 192px;
+  height: 144px; /* 16:9, same shape as the camera picture, so nothing is cropped */
   border-radius: 10px;
   overflow: hidden;
   background: #000;

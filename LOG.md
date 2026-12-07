@@ -340,6 +340,17 @@ Claude created the **private** repo `IbrahimCart/streetball-moonshot` with the G
 - **Checked live:** the portfolio loads with no console errors, the Moonshot card data shows the new title and Live demo link, and Moonball's menu says Coming soon.
 - Not changed: weeks 4–5 of the card still describe the old Air Orchestra plan, and the portfolio's own LOG.md has no entry for this yet.
 
+## 2026-12-06: Hand camera uses the full 16:9 picture (branch `step-3l-wide-hand-camera`)
+
+**Prompt:** "make the camera fov wider to fit a full 16 by 9 aspect ratio", then "like the actual cv camera"
+
+- First session on the new PC. Claude checked that the local copy and GitHub match (`step-3k-new-pc`, commit `3e68c4c`) and that the camera work from Nov 29 is all there.
+- Hand mode used to ask the webcam for 640×480. That's 4:3, so most webcams cut the sides off their 16:9 picture. It now asks for 1280×720 at 16:9 (`src/handMode.js`). A camera that can't do that still opens at whatever it can, because these are "ideal" requests, not hard ones.
+- The preview box in the corner is now 16:9 (256×144 instead of 256×192, `src/style.css`), so the picture isn't cropped and the hand dots still line up with the video.
+- **Tested:** `npm test` 99/99.
+- **Tested by me:** I ran it locally in Electron with my webcam and it works. (`npm start` was blocked by PowerShell's script setting on the new PC; `npm.cmd start` works.)
+- **Not tested:** the browser/website version, which isn't published yet. One thing to watch: the joystick and swipe distances are measured in picture widths, so with a wider picture, left/right moves may need a bit more arm movement. Settings > Hand camera > sensitivity can make up for it.
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).

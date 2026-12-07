@@ -82,7 +82,8 @@ async function startCamera(video, chosenId) {
   }
   const { cameras, hidden } = await listCameras().catch(() => ({ cameras: [], hidden: true }));
   const deviceId = pickCamera(cameras, chosenId);
-  const size = { width: { ideal: 640 }, height: { ideal: 480 } };
+  // Ask for the full 16:9 picture: a 4:3 request (640x480) makes most webcams crop the sides off.
+  const size = { width: { ideal: 1280 }, height: { ideal: 720 }, aspectRatio: { ideal: 16 / 9 } };
   const want = deviceId ? { ...size, deviceId: { exact: deviceId } } : { ...size, facingMode: 'user' };
   let stream;
   try {
