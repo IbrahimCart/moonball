@@ -166,7 +166,7 @@ function keyboardHelp() {
       `hold ${L(k.shoot)} to shoot (no ball: steal)`,
       `${L(k.pass)} pass / call for the ball`,
       `${L(k.teammate1)}${mode === '3v3' ? `/${L(k.teammate2)}` : ''} pass to / call teammate`,
-      `${L(k.steal)} steal / block`,
+      `${L(k.steal)} steal / block (hold on offense: screen)`,
       `${L(k.jump)} jump (rebound)`,
       `hold ${L(k.flickUp)} hands up (defense)`,
       `${L(k.flickUp)}${L(k.flickLeft)}${L(k.flickDown)}${L(k.flickRight)} dribble moves`,
@@ -190,7 +190,7 @@ function keyboardHelp() {
 function padHelp() {
   const p = settings.controls.pad;
   if (isTeamMode(mode)) {
-    return `Left stick move · ${padLabel(p.sprint)} sprint · hold ${padLabel(p.shoot)} to shoot (no ball: steal) · ${padLabel(p.pass)} pass / call for the ball · ${padLabel(p.steal)} steal / block · ${padLabel(p.jump)} jump (rebound) · hold right stick up = hands up · flick right stick for moves · ${padLabel(p.menu)} menu · ${padLabel(p.cameraView)} camera`;
+    return `Left stick move · ${padLabel(p.sprint)} sprint · hold ${padLabel(p.shoot)} to shoot (no ball: steal) · ${padLabel(p.pass)} pass / call for the ball · ${padLabel(p.steal)} steal / block (hold on offense: screen) · ${padLabel(p.jump)} jump (rebound) · hold right stick up = hands up · flick right stick for moves · ${padLabel(p.menu)} menu · ${padLabel(p.cameraView)} camera`;
   }
   return `Left stick move · ${padLabel(p.sprint)} sprint · hold ${padLabel(p.shoot)} to shoot · flick right stick for moves · ${padLabel(p.crossover)} crossover · ${padLabel(p.behindBack)} behind the back · ${padLabel(p.pass)} ball machine · ${padLabel(p.menu)} menu · ${padLabel(p.cameraView)} camera`;
 }
@@ -402,6 +402,7 @@ renderer.setAnimationLoop((timestamp) => {
           pass: pressedK('pass') || Boolean(pad?.pass) || Boolean(hand?.pass),
           // steal: its own key/button, or the shoot button when you don't have the ball (X / □, like 2K)
           steal: pressedK('steal') || Boolean(pad?.steal) || (isTeamMode(mode) && !player.hasBall && (Boolean(pad?.shootPressed) || pressedK('shoot'))),
+          screen: downK('steal') || Boolean(pad?.stealHeld), // held: set a screen when a teammate has the ball
           jump: pressedK('jump') || Boolean(pad?.jump), // rebound / block jump, without the ball
           handsUp: downK('flickUp') || Boolean(pad?.handsUp), // held, without the ball
           mate1: pressedK('teammate1'),

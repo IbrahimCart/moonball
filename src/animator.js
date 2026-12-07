@@ -114,6 +114,10 @@ export function makeAnimator(rig) {
     let stagger = (s.hasBall ? (s.hand > 0 ? 0.09 : -0.09) : 0.05) * idle; // + = left foot forward
     width = lerp(width, 0.17, chargeW);
     stagger = lerp(stagger, -0.06, chargeW); // right foot forward to shoot
+    if (s.screen) {
+      width = 0.24; // screen: feet wide and square
+      stagger = 0;
+    }
 
     // hip drop (metres, local units): athletic crouch + moves + shot dip + landing + braking
     let drop = ramp([[0, s.hasBall ? 0.13 : 0.1], [2, 0.1], [4.6, 0.12], [7, 0.125]], speed);
@@ -127,6 +131,7 @@ export function makeAnimator(rig) {
     if (s.finish && !s.finish.air) drop += 0.12; // gather: sink into the last step before take-off
     drop += st.land * 0.16;
     drop += clamp(-accF * 0.01, 0, 0.06) * clamp01(speed / 2); // braking
+    if (s.screen) drop += 0.07; // screen: sit down into it
     if (!s.hasBall && s.reach > 0) drop += 0.14 * Math.sin(Math.PI * Math.min(1, s.reach * 1.1)); // steal lunge: get low
     drop = sp.drop.step(drop, dt);
     anim.drop = drop;
@@ -250,6 +255,8 @@ export function makeAnimator(rig) {
       if (!s.hasBall && s.rebound) a = mix(a, { rx: -3.0, rz: 0.12, ex: -0.1, wx: 0.3 }, 1);
       // a two-hand pass just made, or hands out for a pass on its way
       if (!s.hasBall && s.twoHands) a = mix(a, { rx: -1.35, rz: 0.12, ex: -0.45, wx: 0.1 }, 1);
+      // screen: forearms crossed in front of the chest, elbows in
+      if (s.screen) a = mix(a, { rx: -0.45, rz: -0.28, ex: -2.0, wx: 0 }, 1);
       // playing the passing lane: the arm on the ball's side out in the lane, palm up to the pass
       if (!s.hasBall && s.deny && !s.handsUp && isRight === s.deny > 0) a = mix(a, { rx: -1.2, rz: 0.85, ex: -0.25, wx: 0.25 }, 1);
       // steal: the near arm stabs out at the ball then swipes down and across; the other arm goes back

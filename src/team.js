@@ -86,7 +86,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
   function place(pl, x, z, facing) {
     const p = pl.p;
     p.placeAt(x, z, facing);
-    Object.assign(p, { hasBall: false, charging: false, move: null, finish: null, rebJump: false, deny: 0, reach: 0, jump: 0, jumpVel: 0, pickupCooldown: 0, catchRange: PICKUP_RANGE, boost: 0 });
+    Object.assign(p, { hasBall: false, charging: false, move: null, finish: null, rebJump: false, deny: 0, reach: 0, screening: false, screenedT: 0, jump: 0, jumpVel: 0, pickupCooldown: 0, catchRange: PICKUP_RANGE, boost: 0 });
     pl.ai.action = null;
     pl.ai.passTo = null;
   }
@@ -296,7 +296,9 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       // call for the ball: the teammate passes it to you
       if (input.pass || (input.mate1 && holder === mates[0]) || (input.mate2 && holder === mates[1])) holder.ai.passTo = pl;
     }
-    if (input.steal) tryDefend(pl, holder);
+    // hold the steal button while a teammate has the ball: set a screen where you stand
+    me.screening = Boolean(input.screen) && !me.hasBall && Boolean(holder) && holder.team === pl.team;
+    if (input.steal && !me.screening) tryDefend(pl, holder);
     return { ...input };
   }
 
@@ -366,6 +368,16 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
         const def = nearestOpp(pl);
         const side = def ? Math.sign(F(me.pos, me.hoop).x - F(def.p.pos, me.hoop).x) || 1 : 1;
         target = W({ x: side * 0.9, z: COURT.hoopZ + 1.2 }, me.hoop);
+        // a teammate screening close by: come off the screen, brushing past it on the far side from
+        // your defender so he has to go through it
+        const scr = team(pl.team).find((x) => x !== pl && x.p.screening && flat(x.p.pos, me.pos) < 4);
+        if (scr && def) {
+          const ux = scr.p.pos.x - def.p.pos.x;
+          const uz = scr.p.pos.z - def.p.pos.z;
+          const ul = Math.hypot(ux, uz) || 1;
+          const past = { x: scr.p.pos.x + (ux / ul) * 1.1, z: scr.p.pos.z + (uz / ul) * 1.1 };
+          if (flat(past, me.pos) > 0.6) target = past;
+        }
         sprint = openness(pl) > 1.2;
         if (!me.move && Math.random() < dt * 0.4) out.crossover = true; // a bit of flair
       }
@@ -585,11 +597,21 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
         const dz = b.z - a.z;
         const d = Math.hypot(dx, dz);
         if (d < BODY_GAP && d > 1e-4) {
-          const push = (BODY_GAP - d) / 2;
-          a.x -= (dx / d) * push;
-          a.z -= (dz / d) * push;
-          b.x += (dx / d) * push;
-          b.z += (dz / d) * push;
+          // a screener (or a player boxing out) holds their ground against an opponent: the other one
+          // gets moved, and a player who runs into a screen is hung up on it for a moment
+          const A = all[i];
+          const B = all[j];
+          const rivals = A.team !== B.team;
+          const holdA = rivals && A.p.screening;
+          const holdB = rivals && B.p.screening;
+          const wa = holdA && !holdB ? 0 : holdB && !holdA ? 1 : 0.5;
+          const push = BODY_GAP - d;
+          a.x -= (dx / d) * push * wa;
+          a.z -= (dz / d) * push * wa;
+          b.x += (dx / d) * push * (1 - wa);
+          b.z += (dz / d) * push * (1 - wa);
+          if (holdA && !B.p.hasBall) B.p.screenedT = 0.7;
+          if (holdB && !A.p.hasBall) A.p.screenedT = 0.7;
         }
       }
     }

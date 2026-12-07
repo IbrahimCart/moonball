@@ -53,6 +53,8 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
     handsUp: false, // hands up on defense (no ball): stronger contests, a bit slower
     reach: 0, // seconds left of a reach for a steal (animation; REACH_TIME long)
     reachSide: 1, // which arm reaches: 1 = right, -1 = left (the side the ball is on)
+    screening: false, // setting a screen: planted, wide, arms crossed (team games; set by team.js)
+    screenedT: 0, // seconds left of being hung up on a screen (slowed)
     deny: 0, // off-ball defense: arm out in the passing lane on this side (1 right, -1 left, 0 none)
     passAnim: 0, // seconds left of a two-hand pass (animation)
     hoop: 0, // the hoop this player attacks: 0 = near, 1 = far (full-court 3v3; set by team.js)
@@ -82,7 +84,7 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
       p.jump = 0.001;
       p.rebJump = true;
     }
-    const planted = p.charging || p.jump > 0 || Boolean(p.finish);
+    const planted = p.charging || p.jump > 0 || Boolean(p.finish) || p.screening;
     p.handsUp = !p.hasBall && (Boolean(input.handsUp) || p.rebJump); // also in the air (jump to block with hands up)
     let wish = new THREE.Vector3();
     if (!planted) {
@@ -90,6 +92,8 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
       const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
       wish.addScaledVector(fwd, input.forward).addScaledVector(right, input.right);
       if (wish.lengthSq() > 1) wish.normalize();
+      // caught on a screen: you have to fight round it
+      if (p.screenedT > 0) wish.multiplyScalar(0.3);
       wish.multiplyScalar((input.sprint ? SPRINT : JOG) * (p.ratings ? speedScale(p.ratings.speed) : 1) * (1 + BOOST_SPEED * p.boost) * (p.handsUp ? 0.8 : 1));
       if (p.move) {
         // dribble move: slow down to sell it, then burst (sideways or forward)
@@ -118,6 +122,7 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
       }
     }
     p.boost = Math.max(0, p.boost - dt / BOOST_TIME);
+    p.screenedT = Math.max(0, p.screenedT - dt);
     // layup / dunk: the steps and the jump carry you to the rim (no stick control)
     if (p.finish) stepFinish(dt);
     const dv = p.finish ? new THREE.Vector3() : wish.sub(p.vel);
@@ -242,6 +247,7 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
       jump: p.jump,
       handsUp: p.handsUp && !p.hasBall,
       rebound: p.rebJump && p.jump > 0,
+      screen: p.screening && !p.hasBall,
       finish: p.finish ? { kind: p.finish.kind, air: p.finish.phase === 'air', done: Boolean(p.finish.released), t: p.finish.t } : null,
       reach: p.reach > 0 ? 1 - p.reach / REACH_TIME : 0, // progress of the lunge, 0..1
       reachSide: p.reachSide,

@@ -660,6 +660,20 @@ Prompt (summary): no steal animation (reaching, playing the passing lane); no wa
   - `npm test` 155/155.
 - **Not tested:** whether denial changes how often the AI passes or gets picked off.
 
+### 4u: Set a screen (branch `step-4u-screens`)
+- **Change:** hold B / ○ (keyboard X, the steal key) while a teammate has the ball to set a screen where you stand.
+  - **Pose:** you're planted, feet wide and square, sitting down into it, forearms crossed over the chest.
+  - **Contact:** against an opponent you hold your ground (they get pushed, not you). A defender who runs into it is hung up for 0.7 s at 30% speed.
+  - **AI ball handler:** with a teammate screening within 4 m, it comes off the screen, brushing past on the far side from its defender.
+  - On defense the button still steals.
+- **Tested:**
+  - Electron (`tests/smoke/screen-check.js`): as the Center, beside the defender of our AI PG, who then drives.
+    - **With the screen:** the defender ends 1.48 m behind the handler, hung up, and I moved 0.05 m.
+    - **Without it:** 0.70 m, not hung up.
+  - Electron: a screenshot of the screen stance.
+  - `npm test` 155/155.
+- **Not tested:** with a controller. AI teammates don't set screens yet (that comes with teammate orders).
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).
