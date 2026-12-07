@@ -517,6 +517,24 @@ Claude created the **private** repo `IbrahimCart/streetball-moonshot` with the G
   - Electron: pressing Space without the ball next to their ball handler made me reach (reach timer 0.34 s) and didn't start a shot.
 - **Not tested:** with a real Xbox or PlayStation controller.
 
+### 4m: Rebound jump on Y / triangle (branch `step-4m-rebounds`)
+- **Asked:** a ball that falls onto you counted as yours, with no animation. Add a jump for the rebound on Y (triangle).
+- **Change:**
+  - **The jump:** Y (△ on PlayStation, Z on the keyboard, rebindable in Settings) jumps about 0.9 m when you don't have the ball. Both arms go straight up and the legs extend.
+  - **Grab height in team games:** standing, you only grab a ball about waist high (1.15 m). A ball overhead needs the jump, which reaches up to about 2.9 m at the top. The receiver of a pass still catches it at the chest. Freestyle is unchanged.
+  - **AI and contests:** AI players jump on their own for a ball coming down near them. The contest/block jumps now also show arms up.
+  - **Rising shots:** a shot on its way up can't be grabbed out of the air (blocks still go through the block roll).
+  - The pure rules are in `src/sim/rebound.js`.
+- **Tested:**
+  - `npm test` 138/138 (new: `tests/rebound.test.mjs`, and Y reports a press).
+  - Electron (`tests/smoke/rebound-check.js`), with a ball dropped from 3 m over a player:
+    - **Standing still:** it became yours only at 1.13 m.
+    - **Pressing jump as it fell:** grabbed at 2.60 m, 0.61 m up, arms up.
+    - **An AI player alone under it:** jumped (0.55 m) and grabbed it at 2.54 m.
+  - Electron, a screenshot mid-jump: both arms straight up, feet off the floor.
+  - Electron, 45 s of AI play: loose-ball grabs at 0.5, 2.1 and 2.0 m. `team-check` still has no double holders.
+- **Not tested:** with a real controller, and how the timing feels in a real game.
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).

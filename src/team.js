@@ -11,6 +11,7 @@ import { planPass, steerPass } from './sim/pass.js';
 import { meterValue, greenHalf, METER } from './sim/shooting.js';
 import { COURT } from './courtDims.js';
 import { contestFor } from './sim/contest.js';
+import { LOW_GRAB, HIGH_GRAB } from './sim/rebound.js';
 
 // your teammates wear your colours; the other team wears navy and blue. Each has its own visor,
 // number and body size so they're easy to tell apart.
@@ -131,6 +132,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     if (pl.p.jump === 0 && !pl.p.hasBall) {
       pl.p.jumpVel = 3.4; // about 0.6 m
       pl.p.jump = 0.001;
+      pl.p.rebJump = true; // arms up
     }
   }
 
@@ -304,6 +306,8 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       } else if (game.offense === pl.team) target = spotFor(pl);
       else target = defendSpot(manOf(pl).p.pos, false, ball.p);
       if (shot && shot.team !== pl.team && shot.age < 0.6 && flat(shot.by.p.pos, me.pos) < 2.4) out.handsUp = true;
+      // jump for a rebound: a ball coming down overhead, close by (too high to grab standing)
+      if (resetIn <= 0 && !pass && ball.v.y < 0 && ball.p.y > LOW_GRAB && ball.p.y < 2.9 && flat(ball.p, me.pos) < 1.2) out.jump = true;
       // reach for a pass going by
       // (not right at the release: the passer protects it as it leaves the hands)
       if (pass && pass.from.team !== pl.team && pass.age > 0.18 && flat(ball.p, me.pos) < 1.05 && ball.p.y < 2.3 && Math.random() < dt * 2.2) tryDefend(pl, null);
@@ -453,7 +457,11 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       else if (pl.isYou) inp = youControls(pl, youInput, holder, camYaw);
       else inp = aiControls(pl, dt, holder);
       // a pass in the air is the receiver's: others have to tip it (steal button) or wait until it's missed
-      inp.canPickup = ballFree && (!pass || pass.to === pl || pass.age > pass.time + 0.4);
+      // and a shot on its way up can't be grabbed (blocks go through the block roll)
+      inp.canPickup = ballFree && (!pass || pass.to === pl || pass.age > pass.time + 0.4) && !(shot && !shot.rim && ball.v.y > 0);
+      // standing, you only grab a ball about waist high: higher needs a jump (Y / triangle). A pass
+      // coming to you is caught at the chest.
+      inp.pickupTop = pass && pass.to === pl ? HIGH_GRAB : LOW_GRAB;
       pl.p.contest = pl.p.hasBall
         ? contestFor(pl.p.pos, opponents(pl).map((o) => ({ x: o.p.pos.x, z: o.p.pos.z, handsUp: o.p.handsUp, facing: o.p.facing, airborne: o.p.jump > 0 })))
         : 0;

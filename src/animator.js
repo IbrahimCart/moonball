@@ -123,7 +123,7 @@ export function makeAnimator(rig) {
       const dip = t < 0.15 ? smooth(t / 0.15) : 1 - 0.8 * smooth(clamp01((t - 0.15) / 0.3));
       drop = lerp(drop, 0.05 + dip * 0.14, chargeW);
     }
-    if (airborne) drop = lerp(drop, 0.02, shotW);
+    if (airborne) drop = lerp(drop, 0.02, s.rebound ? 1 : shotW); // legs extend in the air
     drop += st.land * 0.16;
     drop += clamp(-accF * 0.01, 0, 0.06) * clamp01(speed / 2); // braking
     drop = sp.drop.step(drop, dt);
@@ -240,6 +240,8 @@ export function makeAnimator(rig) {
       }
       // defense: hands up (both arms high, a little wide), or a one-arm reach for a steal (right arm)
       if (!s.hasBall && s.handsUp) a = mix(a, { rx: -2.75, rz: 0.32, ex: -0.25, wx: 0.15 }, 1);
+      // rebound / block jump: both arms straight up, close together, reaching for the ball
+      if (!s.hasBall && s.rebound) a = mix(a, { rx: -3.0, rz: 0.12, ex: -0.1, wx: 0.3 }, 1);
       // a two-hand pass just made, or hands out for a pass on its way
       if (!s.hasBall && s.twoHands) a = mix(a, { rx: -1.35, rz: 0.12, ex: -0.45, wx: 0.1 }, 1);
       if (!s.hasBall && s.reach > 0 && isRight) a = mix(a, { rx: -1.45, rz: 0.05, ex: -0.1, wx: 0.2 }, s.reach);
@@ -259,7 +261,7 @@ export function makeAnimator(rig) {
       else if (follow > 0 && st.followTime < 1.2) a = mix(a, thru, follow);
       return a;
     };
-    const fast = s.charging || mw > 0 || st.followTime < 0.2 || s.reach > 0 || s.twoHands;
+    const fast = s.charging || mw > 0 || st.followTime < 0.2 || s.reach > 0 || s.twoHands || s.rebound;
     for (const [key, arm, out] of [['L', rig.armL, 1], ['R', rig.armR, -1]]) {
       const a = armTarget(out);
       const springs = armSp[key];

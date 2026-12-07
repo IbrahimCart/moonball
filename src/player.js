@@ -6,6 +6,7 @@ import { makeAnimator } from './animator.js';
 import { BALL_RADIUS, launchBall } from './sim/ballPhysics.js';
 import { METER, meterValue, planShot, isThreePointer } from './sim/shooting.js';
 import { MOVES, moveBall, movePose, moveSpeedScale, classifyFlick } from './sim/moves.js';
+import { REB_JUMP_VEL, HIGH_GRAB, grabTop } from './sim/rebound.js';
 
 const JOG = 4.6; // m/s
 const SPRINT = 7.0;
@@ -48,6 +49,7 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
     handsUp: false, // hands up on defense (no ball): stronger contests, a bit slower
     reach: 0, // seconds left of a reach for a steal (animation)
     passAnim: 0, // seconds left of a two-hand pass (animation)
+    rebJump: false, // in the air from the jump button (rebound / block): both arms up
     catchReady: false, // a pass is coming to this player: hands out (team games)
     contest: 0, // how well the nearest defenders contest a shot right now, 0..1 (team games; set by team.js)
   };
@@ -61,8 +63,14 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
    */
   p.update = (dt, input, camYaw, ball, events) => {
     // ----- movement -----
+    // jump button without the ball: rebound / block jump (~0.9 m, both arms up)
+    if (input.jump && !p.hasBall && !p.charging && p.jump === 0) {
+      p.jumpVel = REB_JUMP_VEL;
+      p.jump = 0.001;
+      p.rebJump = true;
+    }
     const planted = p.charging || p.jump > 0;
-    p.handsUp = !p.hasBall && Boolean(input.handsUp); // also in the air (jump to block with hands up)
+    p.handsUp = !p.hasBall && (Boolean(input.handsUp) || p.rebJump); // also in the air (jump to block with hands up)
     let wish = new THREE.Vector3();
     if (!planted) {
       const fwd = new THREE.Vector3(-Math.sin(camYaw), 0, -Math.cos(camYaw));
@@ -167,7 +175,10 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
     if (p.jump > 0 || p.jumpVel > 0) {
       p.jumpVel -= 9.81 * dt;
       p.jump = Math.max(0, p.jump + p.jumpVel * dt);
-      if (p.jump === 0) p.jumpVel = 0;
+      if (p.jump === 0) {
+        p.jumpVel = 0;
+        p.rebJump = false;
+      }
     }
 
     // ----- pose and place the model -----
@@ -188,6 +199,7 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
       released: p.justReleased,
       jump: p.jump,
       handsUp: p.handsUp && !p.hasBall,
+      rebound: p.rebJump && p.jump > 0,
       reach: p.reach > 0 ? Math.min(1, p.reach / 0.12) : 0,
       twoHands: !p.hasBall && (p.passAnim > 0 || p.catchReady),
     });
@@ -277,7 +289,10 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
     if (!p.hasBall && p.pickupCooldown === 0 && input.canPickup !== false) {
       const dx = ball.p.x - p.pos.x;
       const dz = ball.p.z - p.pos.z;
-      if (Math.hypot(dx, dz) < p.catchRange && ball.p.y < 1.9) {
+      // how high you can grab: team games keep it to about the waist standing (pickupTop), so a
+      // ball overhead needs the jump; in the air, arms up add reach (Freestyle keeps 1.9 m)
+      const top = grabTop(input.pickupTop ?? HIGH_GRAB, p.rebJump, p.jump);
+      if (Math.hypot(dx, dz) < p.catchRange && ball.p.y < top) {
         p.hasBall = true;
         p.dribblePhase = 0;
         p.catchRange = PICKUP_RANGE;

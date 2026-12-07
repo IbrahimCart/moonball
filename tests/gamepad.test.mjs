@@ -118,3 +118,10 @@ test('the shoot button reports its press (team games use it to steal without the
   assert.equal(b.shootPressed, false, 'held, not pressed again');
   assert.equal(b.shoot, true);
 });
+
+test('Y (triangle) is the rebound jump, on the press only', () => {
+  const a = readPad(pad({ down: [BUTTON.Y] }), null);
+  assert.equal(a.jump, true);
+  const b = readPad(pad({ down: [BUTTON.Y] }), a);
+  assert.equal(b.jump, false, 'held, not pressed again');
+});

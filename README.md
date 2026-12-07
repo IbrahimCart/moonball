@@ -29,8 +29,11 @@ You play one astronaut for the whole game. Your teammates (white and orange) and
 | Pass to / call Teammate 1, Teammate 2 | 1, 2 | – |
 | Steal (on the ball handler or a pass going by) / block (right after a shot) | X | B |
 | Hands up on defense (hold, without the ball) | hold ↑ | hold right stick up |
+| Jump for a rebound / block (without the ball) | Z | Y (△) |
 
-Steals are easier when the ball handler's move swings the ball out in front of you. A missed reach takes a moment before you can try again.
+Steals are easier when the ball handler's move swings the ball out in front of you. A missed reach takes a moment before you can try again. Without the ball, the shoot button (X / □ / Space) also steals.
+
+**Rebounds:** standing, you only grab a loose ball about waist high. For a ball coming down overhead, jump (Y / △ / Z): your arms go up and you reach about 2.9 m. AI players jump for rebounds too.
 
 Moving, sprinting, shooting and dribble moves work as in Freestyle. In hand mode, a fist passes.
 

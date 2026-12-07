@@ -9,6 +9,7 @@
 //   LB ................ crossover · RB ... behind the back
 //   A ................. pass / call for the ball (team games), ball machine (Freestyle), select in menus
 //   B ................. steal / block (team games)
+//   Y ................. jump for a rebound / block (without the ball; △ on PlayStation)
 //   Right stick held up without the ball: hands up (team games)
 //   Menu (three lines)  pause / main menu
 //   View (two squares)  camera
@@ -55,7 +56,7 @@ const pressed = (pad, i) => {
 /** right stick pushed up past this (and held) = hands up when you don't have the ball */
 export const HANDS_UP = 0.55;
 
-export const DEFAULT_PAD_BINDS = { shoot: 2, sprint: 7, crossover: 4, behindBack: 5, pass: 0, steal: 1, cameraView: 8, menu: 9, hands: -1, recenter: -1 };
+export const DEFAULT_PAD_BINDS = { shoot: 2, sprint: 7, crossover: 4, behindBack: 5, pass: 0, steal: 1, jump: 3, cameraView: 8, menu: 9, hands: -1, recenter: -1 };
 
 /** Index of the first button held down right now, or -1 (for "press a button" rebinding). */
 export function firstPressed(pad) {
@@ -83,6 +84,7 @@ export function readPad(pad, prev = null, { binds = DEFAULT_PAD_BINDS, deadzone 
     view: btn('cameraView'),
     a: btn('pass'),
     steal: btn('steal'),
+    jump: btn('jump'),
     menu: btn('menu'),
     hands: btn('hands'),
     recenter: btn('recenter'),
@@ -123,6 +125,7 @@ export function readPad(pad, prev = null, { binds = DEFAULT_PAD_BINDS, deadzone 
     camera: edge('view'),
     pass: edge('a'),
     steal: edge('steal'),
+    jump: edge('jump'), // Y / triangle: jump for a rebound or a block (without the ball)
     menu: edge('menu'),
     hands: edge('hands'),
     recenter: edge('recenter'),
