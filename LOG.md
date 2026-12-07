@@ -608,6 +608,29 @@ Answers: 2v2 stays half-court. Add layups and dunks. Both teams have the same li
   - The far half is lit by two extra floodlights without shadows.
   - The fixed camera views (Broadcast, Wide...) still frame the near half only.
 
+### 4q: Faster, looser movement (branch `step-4q-movement`)
+- **Looked first:** a side-view strip of frames (`tests/smoke/motion-sheet.js`, jog, cut, stop, sprint).
+  - **Legs:** the swing foot only lifted ~13 cm, so they slid in a long, low lunge (skating, not running).
+  - **Arms:** the guard arm was stuck out straight, and the dribble arm was nearly straight.
+  - **Speed:** jog 4.6 m/s and sprint 7.0 m/s felt slow.
+  - **Defense:** defenders turned and ran instead of sliding.
+- **Change:**
+  - **Speed:** jog 5.2 m/s (was 4.6), sprint 7.8 (was 7.0), acceleration 24 m/s² (was 18), and quicker turns.
+  - **Gait** (`src/sim/gait.js`):
+    - About 3.6 steps/s jogging and 4.3 sprinting, with shorter ground contact.
+    - The swing foot lifts up to 0.29 m at a sprint. It now lingers behind with a heel kick, then the knee drives it forward.
+  - **Posture:**
+    - More forward lean at speed and a bigger running bob.
+    - The dribble arm keeps its elbow bent, and the guard arm sits bent across the front instead of sticking out.
+  - **Defense:** defenders stay square to the man they guard and side-step or backpedal. AI does this within 4.5 m and below 4.6 m/s; you do it near the ball handler without full stick. The turn is quick but no longer a snap (`faceTarget`).
+- **Tested:**
+  - `npm test` 155/155. The gait test now checks stride per cycle, the reach limit and foot lift, instead of "longer ground contact at speed".
+  - Electron: the motion strip before and after. After: heel kick and knee drive visible, more lean.
+  - Electron: a defense strip (`tests/smoke/defense-sheet.js`). The defender faced me within 10° while sliding at 2–2.5 m/s.
+  - Electron: `finish-check`. The Center went 4 dunks (3 in, 1 missed roll); the PG 4 layups (1 in, 3 missed rolls at 64%). Every result matched its roll.
+  - The script now waits for the follow camera to swing back after a full-court basket.
+- **Not tested:** how it feels to play. This is tuning of the code-made animation, not motion capture.
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).

@@ -1,7 +1,7 @@
 // Electron smoke script for layups and dunks: as the Center (dunk 92), run at the rim and press
 // shoot 4 times; then as the Point Guard (dunk 40) 4 times. Everyone else is parked far away, so
 // the contest is 0. Records the finish kind, make chance, whether it went through, and the jump.
-// Writes into #info. Run with STREETBALL_SMOKE_WAIT=48000.
+// Writes into #info. Run with STREETBALL_SMOKE_WAIT=58000.
 (() => {
   const g = window.__streetball;
   const inp = g.input;
@@ -17,6 +17,7 @@
   function attempt(label, x, done) {
     const t = g.team;
     t.game.clock = 12;
+    t.game.offense = 0; // our ball (on a full court the follow camera faces the hoop of the team with the ball)
     t.players.forEach((p) => (p.p.hasBall = false));
     me.placeAt(x, -1.6, Math.PI);
     me.hasBall = true;
@@ -24,9 +25,13 @@
     g.ball.scored = false;
     let wentIn = false;
     const before = t.game.score[0];
-    inp.forward = 1; // run at the rim (follow camera: forward = toward the hoop)
     let maxJump = 0;
     let rec = null;
+    // (let the follow camera swing round behind you first: after a basket on a full court it faced
+    // the other hoop, and the run is camera-relative)
+    setTimeout(() => {
+    me.placeAt(x, -1.6, Math.PI);
+    inp.forward = 1; // run at the rim (follow camera: forward = toward the hoop)
     setTimeout(() => {
       inp.shootDown = true;
       requestAnimationFrame(() => requestAnimationFrame(() => (inp.shootDown = false)));
@@ -48,6 +53,7 @@
       };
       requestAnimationFrame(poll);
     }, 450);
+    }, 1200);
   }
   const plan = [];
   for (let i = 0; i < 4; i++) plan.push(['C', 2, [-0.6, 0.4, 0, 0.8][i]]);

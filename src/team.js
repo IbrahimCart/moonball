@@ -566,15 +566,16 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     }
     for (const pl of all) {
       pl.p.rig.root.position.copy(pl.p.pos);
-      // AI defenders face the player they guard when they're not running
+      // defenders stay square to the player they guard and slide (side steps, backpedal) instead of
+      // turning and running, unless they're far away or at full speed. The turn is quick but not a snap.
       const nowHolder = all.find((x) => x.p.hasBall);
-      if (!pl.p.hasBall && nowHolder && nowHolder.team !== pl.team && Math.hypot(pl.p.vel.x, pl.p.vel.z) < 1.5) {
-        // (you face the ball handler when you're close to them, so your contest counts)
-        const man = pl.isYou ? (flat(nowHolder.p.pos, pl.p.pos) < 3.5 ? nowHolder.p.pos : null) : manOf(pl).p.pos;
-        if (!man) continue;
-        pl.p.facing = Math.atan2(man.x - pl.p.pos.x, man.z - pl.p.pos.z);
-        pl.p.rig.root.rotation.y = pl.p.facing;
-      }
+      const spd = Math.hypot(pl.p.vel.x, pl.p.vel.z);
+      if (!pl.p.hasBall && nowHolder && nowHolder.team !== pl.team) {
+        // (you face the ball handler when you're close to them, so your contest counts; you turn and
+        // run when you push the stick all the way)
+        const man = pl.isYou ? (flat(nowHolder.p.pos, pl.p.pos) < 3.5 && spd < 3.2 ? nowHolder.p.pos : null) : manOf(pl).p.pos;
+        pl.p.faceTarget = !man || (!pl.isYou && (spd > 4.6 || flat(man, pl.p.pos) > 4.5)) ? null : { x: man.x, z: man.z };
+      } else pl.p.faceTarget = null;
     }
 
     // a pass in the air keeps steering to the receiver's chest (until it's caught or tipped)

@@ -131,7 +131,7 @@ export function makeAnimator(rig) {
     anim.drop = drop;
     // vertical bob: lowest at mid-stance of each foot; a light bounce on the toes when standing
     const bob =
-      -0.03 * clamp01(speed / 4.6) * Math.cos(2 * TAU * (ph - g.duty / 2)) +
+      -0.045 * clamp01(speed / 5.2) * Math.cos(2 * TAU * (ph - g.duty / 2)) +
       0.008 * idle * (1 - chargeW) * Math.sin(TAU * 1.7 * st.time);
     const hipsY = LEG.hipY - drop + bob;
     rig.hips.position.y = hipsY;
@@ -186,8 +186,8 @@ export function makeAnimator(rig) {
 
     // ----- spine: lean forward, into acceleration, back when braking, into turns -----
     let pitch = s.hasBall
-      ? ramp([[0, 0.32], [2, 0.2], [4.6, 0.15], [7, 0.24]], speed)
-      : ramp([[0, 0.2], [2, 0.14], [4.6, 0.13], [7, 0.24]], speed);
+      ? ramp([[0, 0.32], [2, 0.22], [5.2, 0.2], [7.8, 0.32]], speed)
+      : ramp([[0, 0.2], [2, 0.16], [5.2, 0.18], [7.8, 0.32]], speed); // a runner's forward lean
     pitch += clamp(accF * 0.03, -0.22, 0.25);
     if (mv) pitch += (mv.crouch * 0.35 + mv.pitch) * mw;
     pitch = lerp(pitch, airborne ? -0.04 : 0.06, shotW);
@@ -233,10 +233,11 @@ export function makeAnimator(rig) {
         if (dribbles) {
           // the hand rides the ball: pushes down as it drops, catches it at the top
           const pump = 0.35 + 0.45 * (1 - ballFrac);
-          a = { rx: -pump - 0.1, rz: 0.3, ex: -0.75 - pump * 0.3, wx: 0.45 * (1 - ballFrac) - 0.2 };
+          a = { rx: -pump, rz: 0.3, ex: -1.0 - pump * 0.35, wx: 0.45 * (1 - ballFrac) - 0.2 }; // elbow bent, not a straight arm
         } else {
           // guard arm out to protect the ball, swinging more as speed builds
-          a = mix(a, { rx: -0.6, rz: 0.55, ex: -1.25, wx: 0 }, clamp01(1 - speed / 5));
+          // (forearm across in front, elbow bent; not stuck straight out)
+          a = mix(a, { rx: -0.5, rz: 0.4, ex: -1.6, wx: 0 }, clamp01(1 - speed / 5));
         }
       }
       // defense: hands up (both arms high, a little wide), or a one-arm reach for a steal (right arm)

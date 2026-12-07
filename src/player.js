@@ -11,9 +11,9 @@ import { toFrame, fromFrame, vecFrame, fenceFrontZ, layout, MIRROR } from './sim
 import { MOVES, moveBall, movePose, moveSpeedScale, classifyFlick } from './sim/moves.js';
 import { REB_JUMP_VEL, HIGH_GRAB, grabTop } from './sim/rebound.js';
 
-const JOG = 4.6; // m/s
-const SPRINT = 7.0;
-const ACCEL = 18;
+const JOG = 5.2; // m/s
+const SPRINT = 7.8;
+const ACCEL = 24; // m/s² (quick first step and cuts)
 const PICKUP_RANGE = 0.85;
 const BODY_RADIUS = 0.35;
 // speed boost when you keep running straight out of a dribble move
@@ -53,6 +53,7 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
     reach: 0, // seconds left of a reach for a steal (animation)
     passAnim: 0, // seconds left of a two-hand pass (animation)
     hoop: 0, // the hoop this player attacks: 0 = near, 1 = far (full-court 3v3; set by team.js)
+    faceTarget: null, // {x,z} to stay facing while moving without the ball (defense: slide, don't turn and run; set by team.js)
     finish: null, // a layup or dunk in progress: {kind, phase: 'gather'|'air', t, from}
     rebJump: false, // in the air from the jump button (rebound / block): both arms up
     catchReady: false, // a pass is coming to this player: hands out (team games)
@@ -136,10 +137,15 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
     const speed = Math.hypot(p.vel.x, p.vel.z);
     // face movement direction; face the hoop while shooting
     let targetFacing = p.facing;
-    let turnRate = 12;
+    let turnRate = 15;
     const rimW = fromFrame({ x: 0, z: COURT.hoopZ }, p.hoop); // the rim you attack, in the world
     const towardRim = Math.atan2(rimW.x - p.pos.x, rimW.z - p.pos.z);
     if ((planted || p.finish) && p.hasBall) targetFacing = towardRim;
+    else if (p.faceTarget && !p.hasBall) {
+      // defense: square to your man, side-step and backpedal
+      targetFacing = Math.atan2(p.faceTarget.x - p.pos.x, p.faceTarget.z - p.pos.z);
+      turnRate = 14;
+    }
     // (facing is held during a dribble move so its sideways burst doesn't spin the player)
     else if (speed > 0.4 && !p.move) targetFacing = Math.atan2(p.vel.x, p.vel.z);
     else if (p.faceRim && !p.move && speed <= 0.4) {

@@ -11,10 +11,15 @@ test('ramp interpolates and clamps', () => {
 
 test('faster = longer strides and quicker steps; standing still = no stride', () => {
   const walk = gaitParams(1.5);
-  const jog = gaitParams(4.6);
-  const sprint = gaitParams(7);
-  assert.ok(walk.stance < jog.stance && jog.stance <= sprint.stance + 1e-9);
+  const jog = gaitParams(5.2);
+  const sprint = gaitParams(7.8);
+  // stride = distance covered per full cycle; contact gets shorter at speed (quick, light steps) but
+  // always stays within the legs' reach
+  const stride = (g, v) => v / g.freq;
+  assert.ok(stride(walk, 1.5) < stride(jog, 5.2) && stride(jog, 5.2) < stride(sprint, 7.8));
+  for (const g of [walk, jog, sprint]) assert.ok(g.stance < 0.85, `contact ${g.stance}`);
   assert.ok(walk.cadence < jog.cadence && jog.cadence < sprint.cadence);
+  assert.ok(sprint.lift > jog.lift && jog.lift > walk.lift, 'the foot comes higher off the floor at speed');
   const still = gaitParams(0);
   assert.equal(still.stance, 0);
   assert.equal(still.lift, 0);
