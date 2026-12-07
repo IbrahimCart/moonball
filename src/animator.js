@@ -240,6 +240,8 @@ export function makeAnimator(rig) {
       }
       // defense: hands up (both arms high, a little wide), or a one-arm reach for a steal (right arm)
       if (!s.hasBall && s.handsUp) a = mix(a, { rx: -2.75, rz: 0.32, ex: -0.25, wx: 0.15 }, 1);
+      // a two-hand pass just made, or hands out for a pass on its way
+      if (!s.hasBall && s.twoHands) a = mix(a, { rx: -1.35, rz: 0.12, ex: -0.45, wx: 0.1 }, 1);
       if (!s.hasBall && s.reach > 0 && isRight) a = mix(a, { rx: -1.45, rz: 0.05, ex: -0.1, wx: 0.2 }, s.reach);
       // dribble moves
       if (mv) {
@@ -257,7 +259,7 @@ export function makeAnimator(rig) {
       else if (follow > 0 && st.followTime < 1.2) a = mix(a, thru, follow);
       return a;
     };
-    const fast = s.charging || mw > 0 || st.followTime < 0.2 || s.reach > 0;
+    const fast = s.charging || mw > 0 || st.followTime < 0.2 || s.reach > 0 || s.twoHands;
     for (const [key, arm, out] of [['L', rig.armL, 1], ['R', rig.armR, -1]]) {
       const a = armTarget(out);
       const springs = armSp[key];

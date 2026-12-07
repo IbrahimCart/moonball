@@ -439,6 +439,16 @@ Claude created the **private** repo `IbrahimCart/streetball-moonshot` with the G
   - Electron (`tests/smoke/reach-check.js`): 12 passes thrown right past you while you press steal gave 9 tips. 12 steal attempts on a standing ball handler 0.8 m away gave 4 steals.
 - **Not tested:** steals during exposed moves in Electron (only the unit tests check that moves raise or lower the chance).
 
+### 4e: Passer and receiver sync up (branch `step-4e-pass-sync`)
+- **Steering:** a pass in the air now steers to where the receiver will be when it arrives (`steerPass` in `src/sim/pass.js`, unit-tested), so it doesn't fly past someone who changes direction. A tipped pass stops steering.
+- **Passer:** squares up to the receiver and pushes the ball out from the chest with both hands.
+- **Receiver:** gets hands out while the pass is coming. An AI receiver steps toward the ball instead of drifting away.
+- **Tested:**
+  - `npm test` 127/127 (1 new: a pass planned for a receiver running right still reaches him when he runs left).
+  - Electron (`tests/smoke/pass-sync-check.js`): 10/10 passes caught while you sprint one way and turn around mid-pass.
+  - My first two versions of that check counted 0. The first gave the teammate the wrong kind of player object, so no pass was thrown. The second checked only at the 1.5 s mark, and by then you no longer had the ball. Why you lost it isn't tracked down.
+- **Not tested:** how it looks and feels by hand. Passes thrown to someone running away can come in as a high lob.
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).

@@ -34,3 +34,28 @@ test('the pass flies under the rim, not over it', () => {
   const peak = MACHINE.y + (p.velocity.y * p.velocity.y) / (2 * 9.81);
   assert.ok(peak < 3.0, `peak ${peak.toFixed(2)} m`);
 });
+
+test('a steered pass still reaches a receiver who turns and runs the other way', async () => {
+  const { planPass, steerPass } = await import('../src/sim/pass.js');
+  const { GRAVITY } = await import('../src/sim/ballPhysics.js');
+  const from = { x: 0, y: 1.2, z: 3 };
+  const rec = { x: 0, z: -3 };
+  const plan = planPass(from, rec, { x: 3, z: 0 }); // planned for a receiver running right
+  const ball = { ...from };
+  let v = { ...plan.velocity };
+  const dt = 1 / 120;
+  let t = 0;
+  const rvel = { x: -3, z: 0 }; // ...who runs left instead
+  while (t < plan.time - 1e-9) {
+    v = steerPass(ball, rec, rvel, plan.time - t);
+    v.y -= GRAVITY * dt;
+    ball.x += v.x * dt;
+    ball.y += v.y * dt;
+    ball.z += v.z * dt;
+    rec.x += rvel.x * dt;
+    rec.z += rvel.z * dt;
+    t += dt;
+  }
+  assert.ok(Math.hypot(ball.x - rec.x, ball.z - rec.z) < 0.35, `ball ${ball.x.toFixed(2)},${ball.z.toFixed(2)} vs receiver ${rec.x.toFixed(2)},${rec.z.toFixed(2)}`);
+  assert.ok(Math.abs(ball.y - 1.2) < 0.35, `height ${ball.y.toFixed(2)}`);
+});

@@ -7,7 +7,7 @@ import { makePlayer } from './player.js';
 import { createGame, gainPossession, updateClear, scoreBasket } from './sim/teamRules.js';
 import { CHECK, assignSpots, defendSpot, decideWithBall, pickReleaseMeter, choosePassTarget, stealChance, blockChance, isExposed, interceptChance } from './sim/teamAI.js';
 import { stepBall, isResting, launchBall } from './sim/ballPhysics.js';
-import { planPass } from './sim/pass.js';
+import { planPass, steerPass } from './sim/pass.js';
 import { meterValue } from './sim/shooting.js';
 import { COURT } from './courtDims.js';
 import { contestFor } from './sim/contest.js';
@@ -111,12 +111,16 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
   }
 
   function passBall(from, to) {
-    const start = { x: ball.p.x, y: Math.max(ball.p.y, 1.15), z: ball.p.z };
+    // the passer squares up to the receiver and pushes the ball out from the chest
+    const f = from.p;
+    f.facing = Math.atan2(to.p.pos.x - f.pos.x, to.p.pos.z - f.pos.z);
+    f.rig.root.rotation.y = f.facing;
+    const start = { x: f.pos.x + Math.sin(f.facing) * 0.35, y: 1.25 * f.rig.height, z: f.pos.z + Math.cos(f.facing) * 0.35 };
     const plan = planPass(start, to.p.pos, to.p.vel, 1.2);
     launchBall(ball, start, plan.velocity);
-    Object.assign(from.p, { hasBall: false, move: null, pickupCooldown: 0.45 });
+    Object.assign(f, { hasBall: false, move: null, pickupCooldown: 0.45, passAnim: 0.3 });
     to.p.catchRange = 1.15;
-    pass = { from, to, age: 0, grace: 0.3 };
+    pass = { from, to, age: 0, grace: 0.3, time: plan.time };
     shot = null;
   }
 
@@ -280,7 +284,13 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       }
     } else if (!holder) {
       // ball in the air or on the floor
-      if (pass && pass.to === pl) target = { x: ball.p.x, z: ball.p.z };
+      if (pass && pass.to === pl) {
+        // come to meet the pass: a short step toward the ball, facing it
+        const bx = ball.p.x - me.pos.x;
+        const bz = ball.p.z - me.pos.z;
+        const bl = Math.hypot(bx, bz) || 1;
+        target = { x: me.pos.x + (bx / bl) * Math.min(1, bl), z: me.pos.z + (bz / bl) * Math.min(1, bl) };
+      }
       else if (resetIn <= 0 && isChaser(pl)) {
         const high = shot && ball.p.y > 2.4;
         target = high ? { x: me.pos.x * 0.3, z: COURT.hoopZ + 1.6 } : { x: ball.p.x + ball.v.x * 0.25, z: ball.p.z + ball.v.z * 0.25 };
@@ -442,6 +452,12 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       }
     }
 
+    // a pass in the air keeps steering to the receiver's chest (until it's caught or tipped)
+    for (const pl of all) pl.p.catchReady = Boolean(pass && pass.to === pl && !pl.p.hasBall);
+    if (pass && !all.some((x) => x.p.hasBall) && pass.age < pass.time) {
+      const r = pass.to.p;
+      ball.v = steerPass(ball.p, r.pos, r.vel, pass.time - pass.age, 1.2 * r.rig.height);
+    }
     // the ball flies on its own when nobody holds it
     if (!all.some((x) => x.p.hasBall)) {
       const ev = stepBall(ball, dt, []);

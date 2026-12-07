@@ -47,6 +47,8 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
     faceRim: true, // turn to face the rim when standing still (Settings > Gameplay)
     handsUp: false, // hands up on defense (no ball): stronger contests, a bit slower
     reach: 0, // seconds left of a reach for a steal (animation)
+    passAnim: 0, // seconds left of a two-hand pass (animation)
+    catchReady: false, // a pass is coming to this player: hands out (team games)
     contest: 0, // how well the nearest defenders contest a shot right now, 0..1 (team games; set by team.js)
   };
 
@@ -184,8 +186,10 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
       jump: p.jump,
       handsUp: p.handsUp && !p.hasBall,
       reach: p.reach > 0 ? Math.min(1, p.reach / 0.12) : 0,
+      twoHands: !p.hasBall && (p.passAnim > 0 || p.catchReady),
     });
     p.reach = Math.max(0, p.reach - dt);
+    p.passAnim = Math.max(0, p.passAnim - dt);
     p.justReleased = false;
     rig.root.updateMatrixWorld(true);
 

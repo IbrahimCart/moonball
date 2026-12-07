@@ -28,3 +28,21 @@ export function planPass(from, receiver, rvel = { x: 0, z: 0 }, catchY = 1.2) {
   };
   return { velocity, time, target };
 }
+
+/**
+ * Steer a pass that's in the air so it still arrives at the receiver's chest when they change
+ * direction: the velocity that reaches where they will be in `timeLeft` seconds.
+ * @param ball      {x,y,z} ball position now
+ * @param receiver  {x,z} receiver's feet now
+ * @param rvel      {x,z} receiver's velocity
+ */
+export function steerPass(ball, receiver, rvel, timeLeft, catchY = 1.2) {
+  const T = Math.max(0.08, timeLeft);
+  const tx = receiver.x + rvel.x * T;
+  const tz = receiver.z + rvel.z * T;
+  return {
+    x: (tx - ball.x) / T,
+    y: (catchY - ball.y) / T + 0.5 * GRAVITY * T,
+    z: (tz - ball.z) / T,
+  };
+}
