@@ -114,8 +114,8 @@ export function makeAnimator(rig) {
     let stagger = (s.hasBall ? (s.hand > 0 ? 0.09 : -0.09) : 0.05) * idle; // + = left foot forward
     width = lerp(width, 0.17, chargeW);
     stagger = lerp(stagger, -0.06, chargeW); // right foot forward to shoot
-    if (s.screen) {
-      width = 0.24; // screen: feet wide and square
+    if (s.screen || s.boxOut) {
+      width = s.boxOut ? 0.27 : 0.24; // screen / box-out: feet wide and square
       stagger = 0;
     }
 
@@ -132,6 +132,7 @@ export function makeAnimator(rig) {
     drop += st.land * 0.16;
     drop += clamp(-accF * 0.01, 0, 0.06) * clamp01(speed / 2); // braking
     if (s.screen) drop += 0.07; // screen: sit down into it
+    if (s.boxOut) drop += 0.11; // box-out: low, hips back into your man
     if (!s.hasBall && s.reach > 0) drop += 0.14 * Math.sin(Math.PI * Math.min(1, s.reach * 1.1)); // steal lunge: get low
     drop = sp.drop.step(drop, dt);
     anim.drop = drop;
@@ -200,6 +201,7 @@ export function makeAnimator(rig) {
     // steal lunge: bend at the waist and stay low through the swipe
     const reachEnv = !s.hasBall && s.reach > 0 ? Math.sin(Math.PI * Math.min(1, s.reach * 1.1)) : 0;
     pitch += 0.42 * reachEnv;
+    if (s.boxOut) pitch += 0.12; // box-out: chest up a bit forward, bottom back
     pitch = sp.pitch.step(pitch, dt);
     let roll = clamp(accR * 0.03, -0.3, 0.3) * (1 - shotW);
     if (mv) roll += -s.moveFrom * mv.lean * mw;
@@ -257,6 +259,8 @@ export function makeAnimator(rig) {
       if (!s.hasBall && s.twoHands) a = mix(a, { rx: -1.35, rz: 0.12, ex: -0.45, wx: 0.1 }, 1);
       // screen: forearms crossed in front of the chest, elbows in
       if (s.screen) a = mix(a, { rx: -0.45, rz: -0.28, ex: -2.0, wx: 0 }, 1);
+      // box-out: arms out wide, elbows bent, hands up to feel for your man and grab the ball
+      if (s.boxOut) a = mix(a, { rx: -0.55, rz: 1.1, ex: -1.25, wx: 0.2 }, 1);
       // playing the passing lane: the arm on the ball's side out in the lane, palm up to the pass
       if (!s.hasBall && s.deny && !s.handsUp && isRight === s.deny > 0) a = mix(a, { rx: -1.2, rz: 0.85, ex: -0.25, wx: 0.25 }, 1);
       // steal: the near arm stabs out at the ball then swipes down and across; the other arm goes back

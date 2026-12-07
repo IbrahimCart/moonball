@@ -86,7 +86,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
   function place(pl, x, z, facing) {
     const p = pl.p;
     p.placeAt(x, z, facing);
-    Object.assign(p, { hasBall: false, charging: false, move: null, finish: null, rebJump: false, deny: 0, reach: 0, screening: false, screenedT: 0, jump: 0, jumpVel: 0, pickupCooldown: 0, catchRange: PICKUP_RANGE, boost: 0 });
+    Object.assign(p, { hasBall: false, charging: false, move: null, finish: null, rebJump: false, deny: 0, reach: 0, screening: false, boxOut: false, screenedT: 0, jump: 0, jumpVel: 0, pickupCooldown: 0, catchRange: PICKUP_RANGE, boost: 0 });
     pl.ai.action = null;
     pl.ai.passTo = null;
   }
@@ -194,6 +194,11 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     }
   }
 
+  /** A shot is up and still high (or rising): time to box out, before going for the ball. */
+  function boxPhase() {
+    return Boolean(shot) && !shot.blocked && !all.some((x) => x.p.hasBall) && shot.age > 0.15 && (ball.v.y > 0 || ball.p.y > 3.3);
+  }
+
   /** The steal animation: a quick lunge toward the ball with the arm on the ball's side. */
   function lunge(pl) {
     const p = pl.p;
@@ -298,6 +303,8 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     }
     // hold the steal button while a teammate has the ball: set a screen where you stand
     me.screening = Boolean(input.screen) && !me.hasBall && Boolean(holder) && holder.team === pl.team;
+    // the same button while a shot is up and you're near its rim: box out
+    me.boxOut = Boolean(input.screen) && !me.hasBall && boxPhase() && distanceToHoop(me.pos.x, me.pos.z, shot.hoop) < 6;
     if (input.steal && !me.screening) tryDefend(pl, holder);
     return { ...input };
   }
@@ -322,6 +329,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     const ai = pl.ai;
     const out = { forward: 0, right: 0, sprint: false, shootDown: false, shootUp: false };
     me.deny = 0; // (set again below while playing a passing lane)
+    me.boxOut = false; // (and below while boxing out)
     let target = null;
     let sprint = false;
     if (me.hasBall) {
@@ -390,7 +398,16 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
         const bl = Math.hypot(bx, bz) || 1;
         target = { x: me.pos.x + (bx / bl) * Math.min(1, bl), z: me.pos.z + (bz / bl) * Math.min(1, bl) };
       }
-      else if (resetIn <= 0 && !pass && isChaser(pl)) {
+      else if (resetIn <= 0 && !pass && boxPhase() && distanceToHoop(me.pos.x, me.pos.z, shot.hoop) < 5.5) {
+        // a shot is up: find your man and get between him and the rim, back into him
+        const man = manOf(pl);
+        const rim = W({ x: 0, z: COURT.hoopZ }, shot.hoop);
+        const ux = rim.x - man.p.pos.x;
+        const uz = rim.z - man.p.pos.z;
+        const ul = Math.hypot(ux, uz) || 1;
+        target = { x: man.p.pos.x + (ux / ul) * 0.65, z: man.p.pos.z + (uz / ul) * 0.65 };
+        me.boxOut = true;
+      } else if (resetIn <= 0 && !pass && isChaser(pl)) {
         const high = shot && ball.p.y > 2.4;
         target = high ? W({ x: F(me.pos, shot.hoop).x * 0.3, z: COURT.hoopZ + 1.6 }, shot.hoop) : { x: ball.p.x + ball.v.x * 0.25, z: ball.p.z + ball.v.z * 0.25 };
         sprint = true;
@@ -602,16 +619,16 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
           const A = all[i];
           const B = all[j];
           const rivals = A.team !== B.team;
-          const holdA = rivals && A.p.screening;
-          const holdB = rivals && B.p.screening;
+          const holdA = rivals && (A.p.screening || A.p.boxOut);
+          const holdB = rivals && (B.p.screening || B.p.boxOut);
           const wa = holdA && !holdB ? 0 : holdB && !holdA ? 1 : 0.5;
           const push = BODY_GAP - d;
           a.x -= (dx / d) * push * wa;
           a.z -= (dz / d) * push * wa;
           b.x += (dx / d) * push * (1 - wa);
           b.z += (dz / d) * push * (1 - wa);
-          if (holdA && !B.p.hasBall) B.p.screenedT = 0.7;
-          if (holdB && !A.p.hasBall) A.p.screenedT = 0.7;
+          if (A.p.screening && rivals && !B.p.hasBall) B.p.screenedT = 0.7;
+          if (B.p.screening && rivals && !A.p.hasBall) A.p.screenedT = 0.7;
         }
       }
     }
@@ -627,6 +644,8 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
         const man = pl.isYou ? (flat(nowHolder.p.pos, pl.p.pos) < 3.5 && spd < 3.2 ? nowHolder.p.pos : null) : manOf(pl).p.pos;
         pl.p.faceTarget = !man || (!pl.isYou && (spd > 4.6 || flat(man, pl.p.pos) > 4.5)) ? null : { x: man.x, z: man.z };
       } else pl.p.faceTarget = null;
+      // boxing out: face the rim the shot is going at
+      if (pl.p.boxOut && shot) pl.p.faceTarget = W({ x: 0, z: COURT.hoopZ }, shot.hoop);
     }
 
     // a pass in the air keeps steering to the receiver's chest (until it's caught or tipped)

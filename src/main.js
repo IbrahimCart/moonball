@@ -166,7 +166,7 @@ function keyboardHelp() {
       `hold ${L(k.shoot)} to shoot (no ball: steal)`,
       `${L(k.pass)} pass / call for the ball`,
       `${L(k.teammate1)}${mode === '3v3' ? `/${L(k.teammate2)}` : ''} pass to / call teammate`,
-      `${L(k.steal)} steal / block (hold on offense: screen)`,
+      `${L(k.steal)} steal / block (hold: screen on offense, box out on a shot)`,
       `${L(k.jump)} jump (rebound)`,
       `hold ${L(k.flickUp)} hands up (defense)`,
       `${L(k.flickUp)}${L(k.flickLeft)}${L(k.flickDown)}${L(k.flickRight)} dribble moves`,
@@ -190,7 +190,7 @@ function keyboardHelp() {
 function padHelp() {
   const p = settings.controls.pad;
   if (isTeamMode(mode)) {
-    return `Left stick move · ${padLabel(p.sprint)} sprint · hold ${padLabel(p.shoot)} to shoot (no ball: steal) · ${padLabel(p.pass)} pass / call for the ball · ${padLabel(p.steal)} steal / block (hold on offense: screen) · ${padLabel(p.jump)} jump (rebound) · hold right stick up = hands up · flick right stick for moves · ${padLabel(p.menu)} menu · ${padLabel(p.cameraView)} camera`;
+    return `Left stick move · ${padLabel(p.sprint)} sprint · hold ${padLabel(p.shoot)} to shoot (no ball: steal) · ${padLabel(p.pass)} pass / call for the ball · ${padLabel(p.steal)} steal / block (hold: screen on offense, box out on a shot) · ${padLabel(p.jump)} jump (rebound) · hold right stick up = hands up · flick right stick for moves · ${padLabel(p.menu)} menu · ${padLabel(p.cameraView)} camera`;
   }
   return `Left stick move · ${padLabel(p.sprint)} sprint · hold ${padLabel(p.shoot)} to shoot · flick right stick for moves · ${padLabel(p.crossover)} crossover · ${padLabel(p.behindBack)} behind the back · ${padLabel(p.pass)} ball machine · ${padLabel(p.menu)} menu · ${padLabel(p.cameraView)} camera`;
 }

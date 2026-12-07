@@ -674,6 +674,18 @@ Prompt (summary): no steal animation (reaching, playing the passing lane); no wa
   - `npm test` 155/155.
 - **Not tested:** with a controller. AI teammates don't set screens yet (that comes with teammate orders).
 
+### 4v: Box-outs (branch `step-4v-box-outs`)
+- **Change:** while a shot is up and still high (rising, or above 3.3 m), players near its rim box out.
+  - **AI:** within 5.5 m of the rim, they get between their man and the rim, 0.65 m in front of him.
+  - **You:** hold B / ○ (keyboard X) within 6 m of the rim.
+  - **Pose:** facing the rim, feet wide, low with the hips back, arms out wide with elbows bent; short strong steps (45% speed).
+  - **Contact:** a player boxing out holds their ground against an opponent.
+  - **After:** when the ball comes down, AI goes for it and jumps as before.
+- **Tested:**
+  - Electron (`tests/smoke/boxout-check.js`, 2v2): their SG shoots from the top while our Center starts on the wrong side of their Center. He was boxing out and inside his man from the third frame (~0.25 s) to the end, in the box-out pose. The shot went in (0–2).
+  - `npm test` 155/155.
+- **Not tested:** a missed shot's rebound after a box-out in this check, and boxing out with a controller.
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).
