@@ -510,6 +510,13 @@ Claude created the **private** repo `IbrahimCart/streetball-moonshot` with the G
   - Getting the check to run took four tries, all problems in the test script: it was too short, a basket's re-check took the ball, possession made later baskets not count, and my parked defender stole the ball.
 - **Not tested:** by hand.
 
+### 4l: Steal on the shoot button (branch `step-4l-steal-on-x`)
+- **Change:** in team games, the shoot button steals and reaches when you don't have the ball (X on Xbox, □ on PlayStation, Space on keyboard), like 2K. With the ball it still shoots. B and the keyboard X key still steal as well.
+- **Tested:**
+  - `npm test` 133/133 (new: the controller reports a press of the shoot button).
+  - Electron: pressing Space without the ball next to their ball handler made me reach (reach timer 0.34 s) and didn't start a shot.
+- **Not tested:** with a real Xbox or PlayStation controller.
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).

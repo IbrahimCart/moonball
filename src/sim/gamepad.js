@@ -4,7 +4,7 @@
 // Default layout below; every button except the sticks can be changed in Settings.
 //   Left stick ........ move (how far you push = how fast you jog)
 //   RT ................ sprint
-//   X (hold/release) .. shoot
+//   X (hold/release) .. shoot; without the ball in team games: steal / reach (□ on PlayStation)
 //   Right stick flick . dribble move, chosen by flick direction and ball hand (moves.js classifyFlick)
 //   LB ................ crossover · RB ... behind the back
 //   A ................. pass / call for the ball (team games), ball machine (Freestyle), select in menus
@@ -115,6 +115,7 @@ export function readPad(pad, prev = null, { binds = DEFAULT_PAD_BINDS, deadzone 
     right: ls.x,
     sprint: btn('sprint'),
     shoot: held.shoot,
+    shootPressed: edge('shoot'), // team games: the shoot button steals when you don't have the ball (2K style)
     crossover: edge('lb'),
     behindBack: edge('rb'),
     flick,

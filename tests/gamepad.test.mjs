@@ -110,3 +110,11 @@ test('pickPad prefers a connected standard-layout controller', () => {
   assert.equal(pickPad([null, null]), null);
   assert.equal(pickPad([{ ...std, connected: false }]), null);
 });
+
+test('the shoot button reports its press (team games use it to steal without the ball)', () => {
+  const a = readPad(pad({ down: [BUTTON.X] }), null);
+  assert.equal(a.shootPressed, true);
+  const b = readPad(pad({ down: [BUTTON.X] }), a);
+  assert.equal(b.shootPressed, false, 'held, not pressed again');
+  assert.equal(b.shoot, true);
+});
