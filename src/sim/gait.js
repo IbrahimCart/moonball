@@ -31,11 +31,14 @@ export function ramp(points, x) {
  */
 export function gaitParams(speed) {
   // tuned so a planted foot stays within reach of these legs (thigh + shin = 0.88)
-  const cadence = ramp([[0, 2.0], [1.5, 2.2], [4.6, 3.2], [7, 3.8]], speed);
-  const duty = ramp([[0, 0.62], [1.5, 0.58], [4.6, 0.28], [7, 0.22]], speed);
+  // quick, light steps: an athlete's cadence (about 3.6 steps/s jogging, 4.3 sprinting) and a short
+  // ground contact, so the legs cycle instead of sliding in a long, low lunge
+  const cadence = ramp([[0, 2.0], [1.5, 2.4], [5.2, 3.6], [7.8, 4.3]], speed);
+  const duty = ramp([[0, 0.62], [1.5, 0.56], [5.2, 0.27], [7.8, 0.21]], speed);
   const freq = cadence / 2;
   const stance = (speed * duty) / freq; // foot speed while planted = speed exactly
-  const lift = (0.04 + 0.14 * clamp(speed / 7, 0, 1)) * clamp(speed / 0.6, 0, 1);
+  // the swing foot comes well off the floor at speed (heel kick, knee drive)
+  const lift = (0.05 + 0.24 * clamp(speed / 7.8, 0, 1)) * clamp(speed / 0.6, 0, 1);
   return { cadence, duty, freq, stance, lift };
 }
 
@@ -50,7 +53,9 @@ export function footCycle(u, duty, stance, lift) {
     return { fwd: stance / 2 - (stance * u) / duty, up: 0, planted: true };
   }
   const w = (u - duty) / (1 - duty);
-  return { fwd: -stance / 2 + stance * smooth(w), up: lift * Math.sin(Math.PI * w), planted: false };
+  // the foot lingers behind as the heel kicks up, then the knee drives it forward to land softly
+  const fw = smooth(clamp((w - 0.12) / 0.88, 0, 1));
+  return { fwd: -stance / 2 + stance * fw, up: lift * Math.sin(Math.PI * Math.pow(w, 0.75)), planted: false };
 }
 
 /**

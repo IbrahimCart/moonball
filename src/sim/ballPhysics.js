@@ -1,6 +1,7 @@
 // Ball physics with normal Earth gravity. Pure math (no Three.js), so it runs in Node tests.
 // Vectors are plain {x, y, z} objects in metres; see courtDims.js for the axes.
 import { COURT } from '../courtDims.js';
+import { layout, fenceFrontZ, MIRROR } from './layout.js';
 
 export const BALL_RADIUS = 0.12;
 export const GRAVITY = 9.81;
@@ -148,7 +149,7 @@ function collideGroundAndFence(ball, dt, events) {
   }
   const fx = COURT.fenceX - r;
   const zb = COURT.fenceBackZ + r;
-  const zf = COURT.fenceFrontZ - r;
+  const zf = fenceFrontZ() - r; // (behind the far baseline on a full court)
   if (ball.p.x > fx || ball.p.x < -fx) {
     ball.p.x = Math.sign(ball.p.x) * fx;
     if (Math.sign(ball.v.x) === Math.sign(ball.p.x)) {
@@ -193,29 +194,46 @@ export function stepBall(ball, dt, events = []) {
     ball.p.y += ball.v.y * h;
     ball.p.z += ball.v.z * h;
 
-    collideRim(ball, events);
-    collideBoard(ball, events);
-    collidePole(ball, events);
+    // the near hoop, and on a full court the far one (the same code on the mirrored ball)
+    hoopStep(ball, prevY, h, events, 0);
+    if (layout.full) {
+      flip(ball);
+      hoopStep(ball, prevY, h, events, 1);
+      flip(ball);
+    }
     collideGroundAndFence(ball, h, events);
-
-    if (!ball.scored && crossedHoop(prevY, ball)) {
-      ball.scored = true;
-      events.push({ type: 'score', swish: !ball.touchedRim && !ball.touchedBoard });
-    }
-
-    // the net slows the ball down while it falls through
-    const inNet =
-      ball.p.y < COURT.rimHeight &&
-      ball.p.y > COURT.rimHeight - NET_DEPTH &&
-      Math.hypot(ball.p.x, ball.p.z - COURT.hoopZ) < COURT.rimRadius;
-    if (inNet) {
-      const k = Math.max(0, 1 - 4 * h);
-      ball.v.x *= k;
-      ball.v.z *= k;
-      ball.v.y *= Math.max(0, 1 - 1.5 * h);
-    }
   }
   return events;
+}
+
+/** mirror the ball into the other half of the court (its own inverse) */
+function flip(ball) {
+  ball.p.x = -ball.p.x;
+  ball.p.z = MIRROR - ball.p.z;
+  ball.v.x = -ball.v.x;
+  ball.v.z = -ball.v.z;
+}
+
+/** rim, backboard, pole, scoring and net for one hoop (the ball in that hoop's frame) */
+function hoopStep(ball, prevY, h, events, hoop) {
+  collideRim(ball, events);
+  collideBoard(ball, events);
+  collidePole(ball, events);
+  if (!ball.scored && crossedHoop(prevY, ball)) {
+    ball.scored = true;
+    events.push({ type: 'score', swish: !ball.touchedRim && !ball.touchedBoard, hoop });
+  }
+  // the net slows the ball down while it falls through
+  const inNet =
+    ball.p.y < COURT.rimHeight &&
+    ball.p.y > COURT.rimHeight - NET_DEPTH &&
+    Math.hypot(ball.p.x, ball.p.z - COURT.hoopZ) < COURT.rimRadius;
+  if (inNet) {
+    const k = Math.max(0, 1 - 4 * h);
+    ball.v.x *= k;
+    ball.v.z *= k;
+    ball.v.y *= Math.max(0, 1 - 1.5 * h);
+  }
 }
 
 /** True when the ball is basically lying still on the ground. */

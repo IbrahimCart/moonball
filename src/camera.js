@@ -11,6 +11,7 @@ export const VIEWS = [
   { name: 'Wide', pos: [16, 9, 14], target: [0, 1.5, -2] },
 ];
 
+// the hoop the follow camera looks toward (full court: the one the team with the ball attacks)
 const HOOP = new THREE.Vector3(0, 0, COURT.hoopZ);
 
 export function makeCameraRig(renderer) {
@@ -73,6 +74,10 @@ export function makeCameraRig(renderer) {
       camera.updateProjectionMatrix();
     },
     /** @param focus  player position; @param ballPos  where the ball is (camera leans toward it) */
+    /** the follow camera looks toward the hoop at (x, z) */
+    setHoop(x, z) {
+      HOOP.set(x, 0, z);
+    },
     /** debug only (smoke screenshots): track the player from a fixed world offset, or null */
     debugTrack: null,
     update(dt, focus, ballPos) {

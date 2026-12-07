@@ -4,10 +4,13 @@
 // Default layout below; every button except the sticks can be changed in Settings.
 //   Left stick ........ move (how far you push = how fast you jog)
 //   RT ................ sprint
-//   X (hold/release) .. shoot
+//   X (hold/release) .. shoot; without the ball in team games: steal / reach (□ on PlayStation)
 //   Right stick flick . dribble move, chosen by flick direction and ball hand (moves.js classifyFlick)
 //   LB ................ crossover · RB ... behind the back
-//   A ................. ball machine pass (Freestyle) / select in menus
+//   A ................. pass / call for the ball (team games), ball machine (Freestyle), select in menus
+//   B ................. steal / block (team games)
+//   Y ................. jump for a rebound / block (without the ball; △ on PlayStation)
+//   Right stick held up without the ball: hands up (team games)
 //   Menu (three lines)  pause / main menu
 //   View (two squares)  camera
 //   D-pad up/down ..... menu navigation
@@ -50,7 +53,10 @@ const pressed = (pad, i) => {
 };
 
 /** Default game buttons (rebindable in Settings; see settingsCore.js PAD_ACTIONS). */
-export const DEFAULT_PAD_BINDS = { shoot: 2, sprint: 7, crossover: 4, behindBack: 5, pass: 0, cameraView: 8, menu: 9, hands: -1, recenter: -1 };
+/** right stick pushed up past this (and held) = hands up when you don't have the ball */
+export const HANDS_UP = 0.55;
+
+export const DEFAULT_PAD_BINDS = { shoot: 2, sprint: 7, crossover: 4, behindBack: 5, pass: 0, steal: 1, jump: 3, cameraView: 8, menu: 9, hands: -1, recenter: -1 };
 
 /** Index of the first button held down right now, or -1 (for "press a button" rebinding). */
 export function firstPressed(pad) {
@@ -77,6 +83,8 @@ export function readPad(pad, prev = null, { binds = DEFAULT_PAD_BINDS, deadzone 
     rb: btn('behindBack'),
     view: btn('cameraView'),
     a: btn('pass'),
+    steal: btn('steal'),
+    jump: btn('jump'),
     menu: btn('menu'),
     hands: btn('hands'),
     recenter: btn('recenter'),
@@ -109,11 +117,15 @@ export function readPad(pad, prev = null, { binds = DEFAULT_PAD_BINDS, deadzone 
     right: ls.x,
     sprint: btn('sprint'),
     shoot: held.shoot,
+    shootPressed: edge('shoot'), // team games: the shoot button steals when you don't have the ball (2K style)
     crossover: edge('lb'),
     behindBack: edge('rb'),
     flick,
+    handsUp: ry < -HANDS_UP, // right stick held up (no ball): hands up on defense
     camera: edge('view'),
     pass: edge('a'),
+    steal: edge('steal'),
+    jump: edge('jump'), // Y / triangle: jump for a rebound or a block (without the ball)
     menu: edge('menu'),
     hands: edge('hands'),
     recenter: edge('recenter'),

@@ -4,12 +4,16 @@ import { COURT } from './courtDims.js';
 import { makeAstronaut } from './astronaut.js';
 import { makeAnimator } from './animator.js';
 import { BALL_RADIUS, launchBall } from './sim/ballPhysics.js';
-import { METER, meterValue, planShot, isThreePointer } from './sim/shooting.js';
+import { METER, meterValue, planShot, isThreePointer, distanceToHoop } from './sim/shooting.js';
+import { greenScale, shotKind, speedScale, reboundBoost } from './sim/roles.js';
+import { FINISH, chooseFinish, finishChance, planLayup, planDunk, dunkSpot, layupSpot } from './sim/finish.js';
+import { toFrame, fromFrame, vecFrame, fenceFrontZ, layout, MIRROR } from './sim/layout.js';
 import { MOVES, moveBall, movePose, moveSpeedScale, classifyFlick } from './sim/moves.js';
+import { REB_JUMP_VEL, HIGH_GRAB, grabTop } from './sim/rebound.js';
 
-const JOG = 4.6; // m/s
-const SPRINT = 7.0;
-const ACCEL = 18;
+const JOG = 5.2; // m/s
+const SPRINT = 7.8;
+const ACCEL = 24; // m/s² (quick first step and cuts)
 const PICKUP_RANGE = 0.85;
 const BODY_RADIUS = 0.35;
 // speed boost when you keep running straight out of a dribble move
@@ -17,10 +21,10 @@ const BOOST_SPEED = 0.35; // +35% top speed at full boost
 const BOOST_TIME = 0.9; // seconds to fade out
 const smooth = (t) => t * t * (3 - 2 * t);
 
-export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
-  const rig = makeAstronaut(look);
+export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {}) {
+  let rig = makeAstronaut(look);
   scene.add(rig.root);
-  const anim = makeAnimator(rig);
+  let anim = makeAnimator(rig);
 
   const p = {
     rig,
@@ -45,6 +49,17 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
     pickupCooldown: 0,
     catchRange: PICKUP_RANGE, // widened briefly for passes from the ball machine
     faceRim: true, // turn to face the rim when standing still (Settings > Gameplay)
+    handsUp: false, // hands up on defense (no ball): stronger contests, a bit slower
+    reach: 0, // seconds left of a reach for a steal (animation)
+    passAnim: 0, // seconds left of a two-hand pass (animation)
+    hoop: 0, // the hoop this player attacks: 0 = near, 1 = far (full-court 3v3; set by team.js)
+    faceTarget: null, // {x,z} to stay facing while moving without the ball (defense: slide, don't turn and run; set by team.js)
+    finish: null, // a layup or dunk in progress: {kind, phase: 'gather'|'air', t, from}
+    rebJump: false, // in the air from the jump button (rebound / block): both arms up
+    catchReady: false, // a pass is coming to this player: hands out (team games)
+    ratings, // role ratings (sim/roles.js) in team games; null = average (Freestyle)
+    greenScale: 1, // green window size for the shot you'd take from here (from your ratings)
+    contest: 0, // how well the nearest defenders contest a shot right now, 0..1 (team games; set by team.js)
   };
 
   const handWorld = new THREE.Vector3();
@@ -54,16 +69,25 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
    * @param input {forward, right, sprint, shootDown, shootUp}  forward/right in camera space, -1..1
    * @param camYaw  camera yaw so movement is relative to the view
    */
-  p.update = (dt, input, camYaw, ball, events) => {
+  let ball = null; // the ball passed to update() (used by the finish helpers)
+  p.update = (dt, input, camYaw, theBall, events) => {
+    ball = theBall;
     // ----- movement -----
-    const planted = p.charging || p.jump > 0;
+    // jump button without the ball: rebound / block jump (~0.9 m, both arms up)
+    if (input.jump && !p.hasBall && !p.charging && p.jump === 0) {
+      p.jumpVel = REB_JUMP_VEL * (p.ratings ? reboundBoost(p.ratings.rebound).vel : 1);
+      p.jump = 0.001;
+      p.rebJump = true;
+    }
+    const planted = p.charging || p.jump > 0 || Boolean(p.finish);
+    p.handsUp = !p.hasBall && (Boolean(input.handsUp) || p.rebJump); // also in the air (jump to block with hands up)
     let wish = new THREE.Vector3();
     if (!planted) {
       const fwd = new THREE.Vector3(-Math.sin(camYaw), 0, -Math.cos(camYaw));
       const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
       wish.addScaledVector(fwd, input.forward).addScaledVector(right, input.right);
       if (wish.lengthSq() > 1) wish.normalize();
-      wish.multiplyScalar((input.sprint ? SPRINT : JOG) * (1 + BOOST_SPEED * p.boost));
+      wish.multiplyScalar((input.sprint ? SPRINT : JOG) * (p.ratings ? speedScale(p.ratings.speed) : 1) * (1 + BOOST_SPEED * p.boost) * (p.handsUp ? 0.8 : 1));
       if (p.move) {
         // dribble move: slow down to sell it, then burst (sideways or forward)
         const m = MOVES[p.move.kind];
@@ -88,7 +112,9 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
       }
     }
     p.boost = Math.max(0, p.boost - dt / BOOST_TIME);
-    const dv = wish.sub(p.vel);
+    // layup / dunk: the steps and the jump carry you to the rim (no stick control)
+    if (p.finish) stepFinish(dt);
+    const dv = p.finish ? new THREE.Vector3() : wish.sub(p.vel);
     const maxDv = ACCEL * dt * (planted ? 1.6 : 1) * (1 + p.boost);
     if (dv.length() > maxDv) dv.setLength(maxDv);
     p.vel.add(dv);
@@ -97,8 +123,10 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
     // stay inside the fence and out of the hoop pole
     const lim = COURT.fenceX - BODY_RADIUS;
     p.pos.x = THREE.MathUtils.clamp(p.pos.x, -lim, lim);
-    p.pos.z = THREE.MathUtils.clamp(p.pos.z, COURT.fenceBackZ + BODY_RADIUS, COURT.fenceFrontZ - BODY_RADIUS);
-    const poleZ = COURT.baselineZ - 1.0;
+    p.pos.z = THREE.MathUtils.clamp(p.pos.z, COURT.fenceBackZ + BODY_RADIUS, fenceFrontZ() - BODY_RADIUS);
+    // the far hoop's pole on a full court is the near one mirrored
+    const farPole = layout.full && p.pos.z > COURT.halfLineZ;
+    const poleZ = farPole ? MIRROR - (COURT.baselineZ - 1.0) : COURT.baselineZ - 1.0;
     const toPole = new THREE.Vector2(p.pos.x, p.pos.z - poleZ);
     if (toPole.length() < BODY_RADIUS + 0.15) {
       toPole.setLength(BODY_RADIUS + 0.15);
@@ -109,9 +137,15 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
     const speed = Math.hypot(p.vel.x, p.vel.z);
     // face movement direction; face the hoop while shooting
     let targetFacing = p.facing;
-    let turnRate = 12;
-    const towardRim = Math.atan2(0 - p.pos.x, COURT.hoopZ - p.pos.z);
-    if (planted && p.hasBall) targetFacing = towardRim;
+    let turnRate = 15;
+    const rimW = fromFrame({ x: 0, z: COURT.hoopZ }, p.hoop); // the rim you attack, in the world
+    const towardRim = Math.atan2(rimW.x - p.pos.x, rimW.z - p.pos.z);
+    if ((planted || p.finish) && p.hasBall) targetFacing = towardRim;
+    else if (p.faceTarget && !p.hasBall) {
+      // defense: square to your man, side-step and backpedal
+      targetFacing = Math.atan2(p.faceTarget.x - p.pos.x, p.faceTarget.z - p.pos.z);
+      turnRate = 14;
+    }
     // (facing is held during a dribble move so its sideways burst doesn't spin the player)
     else if (speed > 0.4 && !p.move) targetFacing = Math.atan2(p.vel.x, p.vel.z);
     else if (p.faceRim && !p.move && speed <= 0.4) {
@@ -141,24 +175,40 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
     }
 
     // ----- shooting -----
-    if (p.hasBall && input.shootDown && !p.charging && p.jump === 0) {
+    // your rating for a shot from here (three / mid-range / close) sets the green window
+    p.greenScale = p.ratings ? greenScale(p.ratings[shotKind(distanceToHoop(p.pos.x, p.pos.z, p.hoop), isThreePointer(p.pos.x, p.pos.z, p.hoop))]) : 1;
+    if (p.hasBall && input.shootDown && !p.charging && p.jump === 0 && !p.finish) {
       p.move = null; // a shot cancels a dribble move
-      p.charging = true;
-      p.chargeTime = 0;
-      p.sprintAtStart = speed > JOG + 0.5;
+      // close to the rim: a layup or a dunk instead of a jump shot (no meter)
+      const dist = distanceToHoop(p.pos.x, p.pos.z, p.hoop);
+      const toR = { x: (rimW.x - p.pos.x) / (dist || 1), z: (rimW.z - p.pos.z) / (dist || 1) };
+      const kind = chooseFinish({ dist, towardRim: p.vel.x * toR.x + p.vel.z * toR.z, dunk: p.ratings?.dunk ?? 75 });
+      if (kind) p.finish = { kind, phase: 'gather', t: 0, from: { x: p.pos.x, z: p.pos.z } };
+      else {
+        p.charging = true;
+        p.chargeTime = 0;
+        p.sprintAtStart = speed > JOG + 0.5;
+      }
     }
     let releasedNow = false;
     if (p.charging) {
-      p.chargeTime += dt;
-      const m = meterValue(p.chargeTime);
-      if (input.shootUp || m >= METER.max) releasedNow = true;
+      // let go: release at the value the meter showed last frame (what you saw), not one frame later
+      if (input.shootUp) releasedNow = true;
+      else {
+        p.chargeTime += dt;
+        if (meterValue(p.chargeTime) >= METER.max) releasedNow = true;
+      }
     }
 
     // jump physics (visual)
     if (p.jump > 0 || p.jumpVel > 0) {
       p.jumpVel -= 9.81 * dt;
       p.jump = Math.max(0, p.jump + p.jumpVel * dt);
-      if (p.jump === 0) p.jumpVel = 0;
+      if (p.jump === 0) {
+        p.jumpVel = 0;
+        p.rebJump = false;
+        if (p.finish?.phase === 'air') p.finish = null; // landed
+      }
     }
 
     // ----- pose and place the model -----
@@ -168,7 +218,7 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
       vel: p.vel,
       facing: p.facing,
       hasBall: p.hasBall,
-      dribble: p.hasBall && !p.charging,
+      dribble: p.hasBall && !p.charging && !p.finish,
       hand: p.move ? p.move.from : p.hand,
       moveFrom: p.move ? p.move.from : p.hand,
       move: p.move && p.hasBall ? movePose(p.move.kind, p.move.t) : null,
@@ -178,13 +228,34 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
       meter: p.charging ? meterValue(p.chargeTime) : 0,
       released: p.justReleased,
       jump: p.jump,
+      handsUp: p.handsUp && !p.hasBall,
+      rebound: p.rebJump && p.jump > 0,
+      finish: p.finish ? { kind: p.finish.kind, air: p.finish.phase === 'air', done: Boolean(p.finish.released), t: p.finish.t } : null,
+      reach: p.reach > 0 ? Math.min(1, p.reach / 0.12) : 0,
+      twoHands: !p.hasBall && (p.passAnim > 0 || p.catchReady),
     });
+    p.reach = Math.max(0, p.reach - dt);
+    p.passAnim = Math.max(0, p.passAnim - dt);
     p.justReleased = false;
     rig.root.updateMatrixWorld(true);
 
     // ----- ball while held -----
     if (p.hasBall) {
-      if (p.charging) {
+      if (p.finish) {
+        // gather: both hands at the chest; in the air: up in the shooting hand (or both, for a dunk)
+        if (p.finish.phase === 'gather') {
+          ball.p.x = p.pos.x + Math.sin(p.facing) * 0.3;
+          ball.p.z = p.pos.z + Math.cos(p.facing) * 0.3;
+          ball.p.y = (1.25 - anim.drop) * rig.height;
+        } else {
+          rig.armR.hand.getWorldPosition(handWorld);
+          ball.p.x = handWorld.x + Math.sin(p.facing) * 0.06;
+          ball.p.z = handWorld.z + Math.cos(p.facing) * 0.06;
+          ball.p.y = handWorld.y + BALL_RADIUS * 0.7;
+          // release at the top of the jump
+          if (p.jumpVel <= 0.25 && !p.finish.released) releaseFinish(events);
+        }
+      } else if (p.charging) {
         // ball rises from chest to above the head as the meter fills
         const t = Math.min(1, meterValue(p.chargeTime));
         const fwd = 0.28 - t * 0.12;
@@ -231,9 +302,12 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
         }
         if (prevY > BALL_RADIUS + 0.05 && ball.p.y <= BALL_RADIUS + 0.05) events.push({ type: 'dribble' });
       }
-      ball.v.x = p.vel.x;
-      ball.v.y = 0;
-      ball.v.z = p.vel.z;
+      if (p.hasBall) {
+        // (not on the frame a layup or dunk left the hand: it keeps its own flight)
+        ball.v.x = p.vel.x;
+        ball.v.y = 0;
+        ball.v.z = p.vel.z;
+      }
     }
 
     // ----- release -----
@@ -246,14 +320,11 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
       p.jump = 0.001;
       rig.armR.hand.getWorldPosition(handWorld);
       const from = { x: ball.p.x, y: Math.max(ball.p.y, handWorld.y), z: ball.p.z };
-      const shot = planShot(from, m, { shooting: p.shooting, moving: p.sprintAtStart });
-      shot.points = isThreePointer(p.pos.x, p.pos.z) ? 3 : 2; // judged by the feet, not the ball
-      if (shot.velocity) {
-        launchBall(ball, from, shot.velocity);
-        // a little backspin feel: carry some of the player's momentum
-        ball.v.x += p.vel.x * 0.15;
-        ball.v.z += p.vel.z * 0.15;
-      }
+      const shot = planShot(from, m, { shooting: p.shooting, moving: p.sprintAtStart, contest: p.contest, greenScale: p.greenScale, hoop: p.hoop });
+      shot.points = isThreePointer(p.pos.x, p.pos.z, p.hoop) ? 3 : 2; // judged by the feet, not the ball
+      // (the ball leaves exactly on the planned line: no running momentum is added, so a green
+      // release stays a make)
+      if (shot.velocity) launchBall(ball, from, shot.velocity);
       p.hasBall = false;
       p.pickupCooldown = 0.6;
       p.lastShot = { ...shot, meter: m, feet: { x: p.pos.x, z: p.pos.z } };
@@ -261,17 +332,89 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
     }
 
     // ----- pick up a loose ball -----
+    // (team games say canPickup: false while someone else holds the ball or a pass is meant for another)
     p.pickupCooldown = Math.max(0, p.pickupCooldown - dt);
-    if (!p.hasBall && p.pickupCooldown === 0) {
+    if (!p.hasBall && p.pickupCooldown === 0 && input.canPickup !== false) {
       const dx = ball.p.x - p.pos.x;
       const dz = ball.p.z - p.pos.z;
-      if (Math.hypot(dx, dz) < p.catchRange && ball.p.y < 1.9) {
+      // how high you can grab: team games keep it to about the waist standing (pickupTop), so a
+      // ball overhead needs the jump; in the air, arms up add reach (Freestyle keeps 1.9 m)
+      const top = grabTop(input.pickupTop ?? HIGH_GRAB, p.rebJump, p.jump) + (p.rebJump && p.ratings ? reboundBoost(p.ratings.rebound).reach : 0);
+      if (Math.hypot(dx, dz) < p.catchRange && ball.p.y < top) {
         p.hasBall = true;
         p.dribblePhase = 0;
         p.catchRange = PICKUP_RANGE;
         events.push({ type: 'pickup' });
       }
     }
+  };
+
+  /** layup / dunk movement: gather steps toward the rim, then the jump carries you to the spot */
+  function stepFinish(dt) {
+    const f = p.finish;
+    const F = FINISH[f.kind];
+    f.t += dt;
+    if (!p.hasBall && f.phase === 'gather') {
+      p.finish = null; // stripped during the gather
+      return;
+    }
+    if (f.phase === 'gather') {
+      const spot = fromFrame(f.kind === 'dunk' ? dunkSpot(toFrame(p.pos, p.hoop)) : layupSpot(toFrame(p.pos, p.hoop)), p.hoop);
+      const dx = spot.x - p.pos.x;
+      const dz = spot.z - p.pos.z;
+      const d = Math.hypot(dx, dz);
+      const sp = Math.min(Math.max(Math.hypot(p.vel.x, p.vel.z), 2.2), 5) * 0.85;
+      if (d > 0.05) p.vel.set((dx / d) * sp, 0, (dz / d) * sp);
+      if (f.t >= F.gather) {
+        f.phase = 'air';
+        const up = F.jumpVel * (p.ratings && f.kind === 'dunk' ? Math.min(1.08, Math.max(0.95, 0.6 + p.ratings.dunk / 200)) : 1);
+        p.jumpVel = up;
+        p.jump = 0.001;
+        // reach the take-off spot by the top of the jump
+        const T = up / 9.81;
+        const spot2 = f.kind === 'dunk' ? fromFrame(dunkSpot(toFrame(p.pos, p.hoop)), p.hoop) : spot;
+        const ex = spot2.x - p.pos.x;
+        const ez = spot2.z - p.pos.z;
+        const e = Math.hypot(ex, ez);
+        const v = Math.min(6, e / T);
+        p.vel.set(e > 0.01 ? (ex / e) * v : 0, 0, e > 0.01 ? (ez / e) * v : 0);
+      }
+    } else if (f.released) {
+      p.vel.multiplyScalar(Math.max(0, 1 - dt * 4)); // coming down
+    }
+  }
+
+  function releaseFinish(events) {
+    const f = p.finish;
+    f.released = true;
+    const rating = f.kind === 'dunk' ? p.ratings?.dunk ?? 75 : p.ratings?.finish ?? 80;
+    const chance = finishChance(f.kind, rating, p.contest);
+    const made = Math.random() < chance;
+    if (f.kind === 'dunk') {
+      const d = planDunk(toFrame(p.pos, p.hoop), made);
+      ball.p = { ...fromFrame(d.pos, p.hoop) };
+      ball.v = { ...vecFrame(d.vel, p.hoop) };
+      ball.touchedRim = false;
+      ball.touchedBoard = false;
+    } else {
+      const from = { x: ball.p.x, y: ball.p.y, z: ball.p.z };
+      launchBall(ball, from, vecFrame(planLayup(toFrame(from, p.hoop), made).velocity, p.hoop));
+    }
+    p.hasBall = false;
+    p.pickupCooldown = 0.6;
+    p.lastShot = { kind: f.kind, grade: made ? 'made' : 'missed', chance, contest: p.contest, points: 2, greenScale: 1, feet: { x: p.pos.x, z: p.pos.z } };
+    events.push({ type: 'shot', shot: p.lastShot });
+  }
+
+  /** Swap the body (a role's height, build, visor and number) and set the role's ratings. */
+  p.setLook = (newLook, ratings = null) => {
+    scene.remove(rig.root);
+    rig = makeAstronaut(newLook);
+    scene.add(rig.root);
+    anim = makeAnimator(rig);
+    p.rig = rig;
+    p.anim = anim;
+    p.ratings = ratings;
   };
 
   /** meter value while charging (for the HUD), or null */

@@ -123,14 +123,15 @@ export function makeAnimator(rig) {
       const dip = t < 0.15 ? smooth(t / 0.15) : 1 - 0.8 * smooth(clamp01((t - 0.15) / 0.3));
       drop = lerp(drop, 0.05 + dip * 0.14, chargeW);
     }
-    if (airborne) drop = lerp(drop, 0.02, shotW);
+    if (airborne) drop = lerp(drop, 0.02, s.rebound || s.finish ? 1 : shotW); // legs extend in the air
+    if (s.finish && !s.finish.air) drop += 0.12; // gather: sink into the last step before take-off
     drop += st.land * 0.16;
     drop += clamp(-accF * 0.01, 0, 0.06) * clamp01(speed / 2); // braking
     drop = sp.drop.step(drop, dt);
     anim.drop = drop;
     // vertical bob: lowest at mid-stance of each foot; a light bounce on the toes when standing
     const bob =
-      -0.03 * clamp01(speed / 4.6) * Math.cos(2 * TAU * (ph - g.duty / 2)) +
+      -0.045 * clamp01(speed / 5.2) * Math.cos(2 * TAU * (ph - g.duty / 2)) +
       0.008 * idle * (1 - chargeW) * Math.sin(TAU * 1.7 * st.time);
     const hipsY = LEG.hipY - drop + bob;
     rig.hips.position.y = hipsY;
@@ -185,8 +186,8 @@ export function makeAnimator(rig) {
 
     // ----- spine: lean forward, into acceleration, back when braking, into turns -----
     let pitch = s.hasBall
-      ? ramp([[0, 0.32], [2, 0.2], [4.6, 0.15], [7, 0.24]], speed)
-      : ramp([[0, 0.2], [2, 0.14], [4.6, 0.13], [7, 0.24]], speed);
+      ? ramp([[0, 0.32], [2, 0.22], [5.2, 0.2], [7.8, 0.32]], speed)
+      : ramp([[0, 0.2], [2, 0.16], [5.2, 0.18], [7.8, 0.32]], speed); // a runner's forward lean
     pitch += clamp(accF * 0.03, -0.22, 0.25);
     if (mv) pitch += (mv.crouch * 0.35 + mv.pitch) * mw;
     pitch = lerp(pitch, airborne ? -0.04 : 0.06, shotW);
@@ -232,12 +233,20 @@ export function makeAnimator(rig) {
         if (dribbles) {
           // the hand rides the ball: pushes down as it drops, catches it at the top
           const pump = 0.35 + 0.45 * (1 - ballFrac);
-          a = { rx: -pump - 0.1, rz: 0.3, ex: -0.75 - pump * 0.3, wx: 0.45 * (1 - ballFrac) - 0.2 };
+          a = { rx: -pump, rz: 0.3, ex: -1.0 - pump * 0.35, wx: 0.45 * (1 - ballFrac) - 0.2 }; // elbow bent, not a straight arm
         } else {
           // guard arm out to protect the ball, swinging more as speed builds
-          a = mix(a, { rx: -0.6, rz: 0.55, ex: -1.25, wx: 0 }, clamp01(1 - speed / 5));
+          // (forearm across in front, elbow bent; not stuck straight out)
+          a = mix(a, { rx: -0.5, rz: 0.4, ex: -1.6, wx: 0 }, clamp01(1 - speed / 5));
         }
       }
+      // defense: hands up (both arms high, a little wide), or a one-arm reach for a steal (right arm)
+      if (!s.hasBall && s.handsUp) a = mix(a, { rx: -2.75, rz: 0.32, ex: -0.25, wx: 0.15 }, 1);
+      // rebound / block jump: both arms straight up, close together, reaching for the ball
+      if (!s.hasBall && s.rebound) a = mix(a, { rx: -3.0, rz: 0.12, ex: -0.1, wx: 0.3 }, 1);
+      // a two-hand pass just made, or hands out for a pass on its way
+      if (!s.hasBall && s.twoHands) a = mix(a, { rx: -1.35, rz: 0.12, ex: -0.45, wx: 0.1 }, 1);
+      if (!s.hasBall && s.reach > 0 && isRight) a = mix(a, { rx: -1.45, rz: 0.05, ex: -0.1, wx: 0.2 }, s.reach);
       // dribble moves
       if (mv) {
         const isFrom = isRight === s.moveFrom > 0;
@@ -252,9 +261,23 @@ export function makeAnimator(rig) {
       const thru = isRight ? { rx: -2.9, rz: 0, ex: -0.1, wx: 1.2 } : { rx: -2.0, rz: 0.45, ex: -0.5, wx: 0.3 };
       if (s.charging) a = mix(a, set, chargeW);
       else if (follow > 0 && st.followTime < 1.2) a = mix(a, thru, follow);
+      // layup / dunk: gather the ball at the chest with both hands, then reach for the rim
+      const f = s.finish;
+      if (f) {
+        let pose;
+        if (!f.air) pose = { rx: -0.95, rz: 0.12, ex: -1.35, wx: 0 };
+        else if (f.kind === 'dunk') {
+          // both hands up and back to load, then the slam pulls the arms down through the rim
+          pose = f.done ? { rx: -2.1, rz: 0.2, ex: -0.15, wx: 0.6 } : { rx: -3.05, rz: 0.15, ex: -0.45, wx: -0.3 };
+        } else {
+          // finger roll: shooting arm straight up to the rim, off arm up and out for balance
+          pose = isRight ? { rx: -2.95, rz: 0.05, ex: -0.15, wx: 0.7 } : { rx: -1.6, rz: 0.45, ex: -0.7, wx: 0.1 };
+        }
+        a = mix(a, pose, 1);
+      }
       return a;
     };
-    const fast = s.charging || mw > 0 || st.followTime < 0.2;
+    const fast = s.charging || mw > 0 || st.followTime < 0.2 || s.reach > 0 || s.twoHands || s.rebound || Boolean(s.finish);
     for (const [key, arm, out] of [['L', rig.armL, 1], ['R', rig.armR, -1]]) {
       const a = armTarget(out);
       const springs = armSp[key];

@@ -1,9 +1,13 @@
-// Main menu, then Freestyle: one astronaut, dribble moves, shooting, ball physics, scoring, a ball
-// machine that passes you the ball, optional hand mode, and a settings screen where everything can
-// be changed (keys, controller buttons, hand camera, graphics, game camera, gameplay).
-// (2v2 / 3v3 come in step 4.)
+// Main menu, then Freestyle (one astronaut, dribble moves, shooting, ball physics, scoring, a ball
+// machine that passes you the ball) or a 2v2 / 3v3 team game against AI (src/team.js). Optional
+// hand mode, and a settings screen where everything can be changed (keys, controller buttons,
+// hand camera, graphics, game camera, gameplay).
 import * as THREE from 'three';
 import { makeMenu } from './menu.js';
+import { makePick } from './pick.js';
+import { setFullCourt, fromFrame } from './sim/layout.js';
+import { COURT } from './courtDims.js';
+import { makeTeamGame } from './team.js';
 import { makeBallMachine } from './ballMachine.js';
 import { makeHandMode, listCameras } from './handMode.js';
 import { makeSettingsUI } from './settingsUI.js';
@@ -50,7 +54,8 @@ ballMesh.castShadow = true;
 scene.add(ballMesh);
 
 // ----- player -----
-const player = makePlayer(scene, { suit: 0xf1f0ea, accent: 0xd4521c, visor: 0xd8a640, number: 7 }, { shooting: 0.55 });
+const YOU_LOOK = { suit: 0xf1f0ea, accent: 0xd4521c, visor: 0xd8a640, number: 7 }; // Freestyle (team games use your role's look)
+const player = makePlayer(scene, YOU_LOOK, { shooting: 0.55 });
 player.placeAt(0, 2.5);
 
 // ----- Freestyle ball machine (by the baseline, right of the key) -----
@@ -61,20 +66,63 @@ let mode = null; // null = in the menu
 let wasShootHeld = false;
 let wasHandShoot = false;
 const menu = makeMenu({
-  onStart: (m) => startMode(m),
+  // 2v2 / 3v3: pick your player first
+  onStart: (m) => (isTeamMode(m) ? pick.open(m) : startMode(m)),
   onAction: (a) => {
     if (a === 'settings') settingsUI.open();
+    if (a === 'resume') resumeGame();
   },
 });
-function startMode(m) {
+const pick = makePick({ onPick: (m, role) => startMode(m, role), onBack: () => menu.open() });
+let teamGame = null; // the running 2v2 / 3v3 game, if any
+const isTeamMode = (m) => m === '2v2' || m === '3v3';
+function startMode(m, youRole = 0) {
   mode = m;
+  pausedMode = null;
   menu.close();
   wasShootHeld = true; // a Space/A press that started the game must not also start a shot
-  if (m === 'freestyle') hud.flash(`Freestyle: ${keyLabel(K().pass)} / ${padLabel(settings.controls.pad.pass)} for a pass`, 'info');
+  if (teamGame) {
+    teamGame.dispose();
+    teamGame = null;
+  }
+  machine.root.visible = m === 'freestyle';
+  // 3v3 is played full court (two hoops); Freestyle and 2v2 on the half court
+  const full = m === '3v3';
+  setFullCourt(full);
+  env.setFullCourt(full);
+  player.hoop = 0; // your team always attacks the near hoop
+  player.faceTarget = null;
+  if (isTeamMode(m)) {
+    teamGame = makeTeamGame({ scene, mode: m, you: player, ball, hud, rumble, youRole, onOver: () => openMenu({ over: true }) });
+  } else {
+    player.setLook(YOU_LOOK, null); // back to your own astronaut, average ratings
+    player.placeAt(0, 2.5);
+    player.hasBall = true;
+    pendingShot = null;
+    hud.setShotClock(null);
+    hud.setScore(stats.points, stats.made, stats.attempts);
+    hud.flash(`Freestyle: ${keyLabel(K().pass)} / ${padLabel(settings.controls.pad.pass)} for a pass`, 'info');
+  }
+  updateHelp();
 }
-function openMenu() {
+let pausedMode = null; // the mode paused by Esc (Resume goes back to it)
+const canResume = () => Boolean(pausedMode) && (pausedMode === 'freestyle' || (teamGame && teamGame.game.winner == null));
+/** Esc mid-game: pause and show the menu (with Resume). After a game ends: the menu without Resume. */
+function openMenu({ over = false } = {}) {
+  if (mode && !over) pausedMode = mode;
+  if (over) pausedMode = null;
   mode = null;
+  menu.setResumable(canResume());
   menu.open();
+}
+function resumeGame() {
+  if (!canResume()) return;
+  mode = pausedMode;
+  pausedMode = null;
+  menu.setResumable(false);
+  menu.close();
+  wasShootHeld = true; // the key that resumed must not also start a shot
+  updateHelp();
 }
 
 // ----- score -----
@@ -89,7 +137,8 @@ function onEvents(events) {
       stats.attempts++;
       pendingShot = e.shot;
       const g = e.shot.grade;
-      if (g === 'perfect') hud.flash('Perfect release', 'good');
+      if (e.shot.kind) hud.flash(e.shot.kind === 'dunk' ? 'Dunk!' : 'Layup', 'info');
+      else if (g === 'perfect') hud.flash('Perfect release', 'good');
       else if (g === 'early') hud.flash('Early', 'bad');
       else if (g === 'late') hud.flash('Late', 'bad');
       hud.setScore(stats.points, stats.made, stats.attempts);
@@ -110,6 +159,21 @@ function onEvents(events) {
 function keyboardHelp() {
   const k = K();
   const L = keyLabel;
+  if (isTeamMode(mode)) {
+    return [
+      `${L(k.moveUp)}${L(k.moveLeft)}${L(k.moveDown)}${L(k.moveRight)} move`,
+      `${L(k.sprint)} sprint`,
+      `hold ${L(k.shoot)} to shoot (no ball: steal)`,
+      `${L(k.pass)} pass / call for the ball`,
+      `${L(k.teammate1)}${mode === '3v3' ? `/${L(k.teammate2)}` : ''} pass to / call teammate`,
+      `${L(k.steal)} steal / block`,
+      `${L(k.jump)} jump (rebound)`,
+      `hold ${L(k.flickUp)} hands up (defense)`,
+      `${L(k.flickUp)}${L(k.flickLeft)}${L(k.flickDown)}${L(k.flickRight)} dribble moves`,
+      `${L(k.menu)} menu`,
+      `${L(k.cameraView)} camera`,
+    ].join(' · ');
+  }
   return [
     `${L(k.moveUp)}${L(k.moveLeft)}${L(k.moveDown)}${L(k.moveRight)} move`,
     `${L(k.sprint)} sprint`,
@@ -125,10 +189,13 @@ function keyboardHelp() {
 }
 function padHelp() {
   const p = settings.controls.pad;
+  if (isTeamMode(mode)) {
+    return `Left stick move · ${padLabel(p.sprint)} sprint · hold ${padLabel(p.shoot)} to shoot (no ball: steal) · ${padLabel(p.pass)} pass / call for the ball · ${padLabel(p.steal)} steal / block · ${padLabel(p.jump)} jump (rebound) · hold right stick up = hands up · flick right stick for moves · ${padLabel(p.menu)} menu · ${padLabel(p.cameraView)} camera`;
+  }
   return `Left stick move · ${padLabel(p.sprint)} sprint · hold ${padLabel(p.shoot)} to shoot · flick right stick for moves · ${padLabel(p.crossover)} crossover · ${padLabel(p.behindBack)} behind the back · ${padLabel(p.pass)} ball machine · ${padLabel(p.menu)} menu · ${padLabel(p.cameraView)} camera`;
 }
 const HANDS_HELP = () =>
-  `Hands: LEFT hand = move (away from the circle), push far = sprint · RIGHT hand: pinch & hold = shoot, swipe = dribble move, fist = ball machine · ${keyLabel(K().recenter)} re-centre · ${keyLabel(K().hands)} turn off`;
+  `Hands: LEFT hand = move (away from the circle), push far = sprint · RIGHT hand: pinch & hold = shoot, swipe = dribble move, fist = ${isTeamMode(mode) ? 'pass / call for the ball' : 'ball machine'} ·${keyLabel(K().recenter)} re-centre · ${keyLabel(K().hands)} turn off`;
 function updateHelp() {
   helpEl.style.display = settings.gameplay.showHelp ? '' : 'none';
   helpEl.textContent = hands.on || hands.starting ? HANDS_HELP() : activePad ? padHelp() : keyboardHelp();
@@ -244,8 +311,12 @@ window.__streetball = {
   setQuality,
   startMode, // e.g. startMode('freestyle'); scripted input also skips the menu
   openMenu,
+  resumeGame,
   get mode() {
     return mode;
+  },
+  get team() {
+    return teamGame;
   },
   machine,
   setView: (i) => {
@@ -295,10 +366,14 @@ renderer.setAnimationLoop((timestamp) => {
   }
 
   // ----- menu / settings -----
-  if (scripted.active && !mode) startMode('freestyle'); // automated checks skip the menu
+  if (scripted.active && !mode && !teamGame) startMode('freestyle'); // automated checks skip the menu
   const inMenu = !mode;
   if (inSettings) settingsUI.update(pad);
-  else if (inMenu) menu.update(keys, pad);
+  else if (pick.isOpen) pick.update(keys, pad);
+  else if (inMenu) {
+    if (canResume() && (pressedK('menu') || pad?.menu || pad?.start || pad?.back)) resumeGame();
+    else menu.update(keys, pad);
+  }
   else if (pressedK('menu') || pad?.menu || pad?.start) openMenu();
 
   // keyboard, controller and hands work together; shooting starts on the first press of any of
@@ -325,6 +400,12 @@ renderer.setAnimationLoop((timestamp) => {
           behindBack: pressedK('behindBack') || Boolean(pad?.behindBack),
           flick: pad?.flick || keyFlick || hand?.flick || null,
           pass: pressedK('pass') || Boolean(pad?.pass) || Boolean(hand?.pass),
+          // steal: its own key/button, or the shoot button when you don't have the ball (X / □, like 2K)
+          steal: pressedK('steal') || Boolean(pad?.steal) || (isTeamMode(mode) && !player.hasBall && (Boolean(pad?.shootPressed) || pressedK('shoot'))),
+          jump: pressedK('jump') || Boolean(pad?.jump), // rebound / block jump, without the ball
+          handsUp: downK('flickUp') || Boolean(pad?.handsUp), // held, without the ball
+          mate1: pressedK('teammate1'),
+          mate2: pressedK('teammate2'),
         };
   wasShootHeld = inMenu || inSettings ? true : shootHeld;
   wasHandShoot = Boolean(hand?.shoot);
@@ -336,11 +417,14 @@ renderer.setAnimationLoop((timestamp) => {
     pendingShot = null;
     looseTime = 0;
   }
-  machine.update(dt, player.pos);
+  if (!teamGame) machine.update(dt, player.pos);
 
   const events = [];
-  player.update(dt, input, rig.yaw(), ball, events);
-  if (!player.hasBall) {
+  if (teamGame) {
+    // 2v2 / 3v3: the team game moves everyone and the ball (paused while the menu is open)
+    if (!inMenu) teamGame.update(dt, input, rig.yaw());
+  } else player.update(dt, input, rig.yaw(), ball, events);
+  if (!teamGame && !player.hasBall) {
     stepBall(ball, dt, events);
     // if the ball ends up stuck somewhere, give it back after a while
     looseTime = isResting(ball) ? looseTime + dt : 0;
@@ -360,9 +444,12 @@ renderer.setAnimationLoop((timestamp) => {
     ballMesh.rotateOnWorldAxis(axis, (sp * dt) / BALL_RADIUS);
   }
 
+  // full court: the follow camera looks toward the hoop the team with the ball attacks
+  const camHoop = fromFrame({ x: 0, z: COURT.hoopZ }, teamGame?.game.full ? teamGame.game.offense : 0);
+  rig.setHoop(camHoop.x, camHoop.z);
   rig.update(dt, player.pos, ball.p);
   anchor.set(player.pos.x, 1.6, player.pos.z);
-  hud.setMeter(settings.gameplay.showMeter ? player.meter() : null, anchor, rig.camera);
+  hud.setMeter(settings.gameplay.showMeter ? player.meter() : null, anchor, rig.camera, player.contest, player.greenScale);
   hud.update(dt);
 
   renderer.render(scene, rig.camera);
