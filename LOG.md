@@ -480,6 +480,22 @@ Claude created the **private** repo `IbrahimCart/streetball-moonshot` with the G
 - **Tested:** Electron (`tests/smoke/pause-check.js`): Esc → menu with Resume shown and selected → Esc → same 3v3, score still 5–0, shot clock unchanged while paused. After a finished game, Resume is hidden. The screenshot shows the paused menu.
 - **Not tested:** with a controller.
 
+### 4i: Pass lanes (branch `step-4i-pass-lanes`)
+- **Problem:** rerunning the 3v3 check after 4h, my opening pass ended up with Opponent 1 in both 3v3 and 2v2. Three causes:
+  - any player within 0.85 m could grab a pass once it was 0.3 s old (body catches);
+  - the nearest defender treated a pass in the air as a loose ball and ran at it;
+  - AI defenders reached for passes very eagerly.
+- **Now:**
+  - Only the receiver can catch a pass in the air. Others have to tip it with a reach, or wait until it's missed.
+  - Defenders only chase balls that are actually loose.
+  - AI defenders reach for passes within about 1 m, less often, and not in the first 0.18 s after the release.
+- **Tested:**
+  - Opening pass from the check: before the fix it was stolen in 3 of 5 runs, then tipped in 3 of 6, then 6/6 reached my teammate.
+  - The 25 s 3v3 check: pass to Teammate 1, 7 shots, score 2–0, never two holders.
+  - My own tips on passes thrown right past me: 4/12 (9/12 in the 4d check). That's probably because passes now start higher and further out from the passer (4e), so the ball is elsewhere when I reach.
+  - `npm test` 131/131.
+- **Not tested:** whether AI defenders still tip enough passes in real games.
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).

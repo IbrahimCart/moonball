@@ -36,7 +36,7 @@
   setTimeout(() => (inp.pass = false), 1240);
   setTimeout(() => {
     const h = t.holder;
-    log.push(`after pass: holder=${h ? h.name : 'none (in the air)'}`);
+    log.push(`after pass: holder=${h ? h.name : 'none (in the air)'} tips=${t.counts.tips.join('/')} steals=${t.counts.steals.join('/')}`);
   }, 2600);
   setTimeout(() => {
     clearInterval(iv);

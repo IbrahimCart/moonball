@@ -297,7 +297,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
         const bl = Math.hypot(bx, bz) || 1;
         target = { x: me.pos.x + (bx / bl) * Math.min(1, bl), z: me.pos.z + (bz / bl) * Math.min(1, bl) };
       }
-      else if (resetIn <= 0 && isChaser(pl)) {
+      else if (resetIn <= 0 && !pass && isChaser(pl)) {
         const high = shot && ball.p.y > 2.4;
         target = high ? { x: me.pos.x * 0.3, z: COURT.hoopZ + 1.6 } : { x: ball.p.x + ball.v.x * 0.25, z: ball.p.z + ball.v.z * 0.25 };
         sprint = true;
@@ -305,7 +305,8 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       else target = defendSpot(manOf(pl).p.pos, false, ball.p);
       if (shot && shot.team !== pl.team && shot.age < 0.6 && flat(shot.by.p.pos, me.pos) < 2.4) out.handsUp = true;
       // reach for a pass going by
-      if (pass && pass.from.team !== pl.team && flat(ball.p, me.pos) < 1.3 && ball.p.y < 2.3 && Math.random() < dt * 5) tryDefend(pl, null);
+      // (not right at the release: the passer protects it as it leaves the hands)
+      if (pass && pass.from.team !== pl.team && pass.age > 0.18 && flat(ball.p, me.pos) < 1.05 && ball.p.y < 2.3 && Math.random() < dt * 2.2) tryDefend(pl, null);
       // block a shot that was just released nearby
       if (shot && shot.team !== pl.team && shot.age < 0.35 && flat(ball.p, me.pos) < 1.2 && Math.random() < dt * 8) tryDefend(pl, null);
     } else if (holder.team === pl.team) {
@@ -451,7 +452,8 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       if (freeze > 0 || game.winner != null) inp = { ...idle, shootUp: pl.p.charging };
       else if (pl.isYou) inp = youControls(pl, youInput, holder, camYaw);
       else inp = aiControls(pl, dt, holder);
-      inp.canPickup = ballFree && (!pass || pass.age > pass.grace || pass.to === pl);
+      // a pass in the air is the receiver's: others have to tip it (steal button) or wait until it's missed
+      inp.canPickup = ballFree && (!pass || pass.to === pl || pass.age > pass.time + 0.4);
       pl.p.contest = pl.p.hasBall
         ? contestFor(pl.p.pos, opponents(pl).map((o) => ({ x: o.p.pos.x, z: o.p.pos.z, handsUp: o.p.handsUp, facing: o.p.facing, airborne: o.p.jump > 0 })))
         : 0;
