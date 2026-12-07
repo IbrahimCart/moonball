@@ -3,23 +3,33 @@
 A 3D half-court streetball game for Windows (2v2, 3v3 and Freestyle), with optional webcam hand-gesture controls.
 TCSS 490 Artifact 5 ("The Moonshot").
 
-> Status: **step 4a of 8**. A main menu leads to three modes:
-> - **Freestyle:** one astronaut who moves, dribbles, does six dribble moves, shoots with a timing meter and rebounds, plus a ball machine that passes you the ball.
-> - **2v2:** make it, take it, to 21.
-> - **3v3:** streetball to 21.
+> Status: **step 4 of 8**. A main menu leads to three modes:
+> - **Freestyle:** one astronaut who moves, dribbles, does six dribble moves, shoots with a timing meter, lays it in or dunks, and rebounds, plus a ball machine that passes you the ball.
+> - **2v2:** half court, make it, take it, to 21.
+> - **3v3:** full court, to 21.
 >
-> In 2v2 and 3v3, AI plays your teammates and the other team. Teammate orders and the roster pick are still to come.
+> In 2v2 and 3v3 you pick your player (each role has its own ratings), and AI plays your teammates and the other team. Teammate orders are still to come.
 
 ## Team games (2v2 / 3v3)
 
-You play one astronaut for the whole game. Your teammates (white and orange) and the other team (navy and blue) are AI. They spread out, drive, pass, shoot, defend, steal and rebound.
+After choosing 2v2 or 3v3, **pick your player**. Both teams have the same lineup, your AI teammates take the other roles, and you guard the same role on the other team.
 
-- **3v3:** streetball to 21. After a basket, the other team gets the ball.
-- **2v2:** make it, take it, to 21. The team that scores keeps the ball.
-- **Both:** baskets count 2 or 3. After a steal or defensive rebound, take the ball back past the 3-point line before scoring, or the basket doesn't count.
-- **Shot clock:** 12 seconds (the box under the score). When it runs out, the other team checks the ball at the top.
-- **Out of bounds:** past the sidelines, the baseline or the half-court line, or off the fence. The team that touched the ball last loses it.
-- **Shooting and contests:** a release in the green always goes in when you're open. Defenders contest by distance, by hands up or down (hands down is weaker but still counts), and by facing the shooter. The contest % shows at the top after every shot, and it's roughly the chance a green shot gets knocked off.
+| Mode | Player 1 | Player 2 | Player 3 |
+|---|---|---|---|
+| 3v3 | Point Guard: elite shooter, playmaker and ball handler; average finisher and defender | Lockdown Defender: best defender, steady three (78), decent dunker, poor playmaker | Center: best rebounder and finisher, shoots like the lockdown, good defender, slowest on the team |
+| 2v2 | Shooting Guard: taller, very high mid-range, consistent three, good defender, decent finisher | Center (same as 3v3) | – |
+
+Ratings change the game: your shooting rating for the shot you're taking sets the size of the green window. Speed sets how fast you run. Defense makes steals, blocks and contests stronger, and ball handling makes you harder to strip. Playmaking makes your passes harder to tip. Rebounding makes you jump higher. Finishing and dunk decide layups and dunks.
+
+Your teammates (white and orange) and the other team (navy and blue) are AI. They spread out, drive, pass, shoot, finish at the rim, defend, steal and rebound.
+
+- **3v3: full court**, to 21. Your team attacks the near hoop, the other team the far one. After a basket, the team that was scored on inbounds under that hoop and brings it up. Nobody has to take it back. Shot clock: 24 s.
+- **2v2: half court**, make it, take it, to 21. The team that scores keeps the ball. After a steal or defensive rebound, take the ball back past the 3-point line before scoring, or the basket doesn't count. Shot clock: 12 s; when it runs out, the other team checks the ball at the top.
+- **Both:** baskets count 2 or 3.
+- **Out of bounds:** past the sidelines or a baseline (on the half court also the half-court line), or off the fence. The team that touched the ball last loses it.
+- **Shooting and contests:** a release in the green always goes in. Defenders shrink your green window by distance, by hands up or down (hands down is weaker but still counts), by facing you, and by their defense rating. The contest % shows at the top after every shot.
+- **Layups and dunks:** press shoot within about 2.6 m of the rim. With a dunk rating of 70+ and a run at the rim you dunk; otherwise it's a layup. There's no meter: your finishing or dunk rating against the contest decides it, and the banner shows the make chance.
+- **Rebounds:** standing, you only grab a loose ball about waist high. Jump (Y / △ / Z) for one coming down overhead.
 - **Passes:** a pass steers to its receiver and only the receiver can catch it, but a defender within reach can tip it.
 - **Pause:** Esc pauses. **Resume** (or Esc again) goes back to the same game.
 
@@ -27,7 +37,7 @@ You play one astronaut for the whole game. Your teammates (white and orange) and
 |---|---|---|
 | Pass (to the teammate you face or push toward) / call for the ball | E | A |
 | Pass to / call Teammate 1, Teammate 2 | 1, 2 | – |
-| Steal (on the ball handler or a pass going by) / block (right after a shot) | X | B |
+| Steal (on the ball handler or a pass going by) / block (right after a shot) | X, or Space without the ball | B, or X (□) without the ball |
 | Hands up on defense (hold, without the ball) | hold ↑ | hold right stick up |
 | Jump for a rebound / block (without the ball) | Z | Y (△) |
 
@@ -126,7 +136,7 @@ npm run serve:web    # then open http://localhost:8001/  (only reachable from th
 
 ## Planned
 
-- Teammate orders with speech bubbles and a team-pick roster for 2v2/3v3 (rest of step 4), the Moon court and crowd (step 5).
+- Teammate orders with speech bubbles for 2v2/3v3 (rest of step 4), the Moon court and crowd (step 5).
 - Hand mode in 2v2/3v3, including finger counts (1 or 2) to give teammate orders.
 
 ## Privacy
