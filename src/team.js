@@ -6,7 +6,7 @@
 // 3v3 is played full court (sim/layout.js): your team attacks the near hoop, the other team the far
 // one, nobody takes it back, and after a basket the other team inbounds under it. The AI works in the
 // frame of the hoop being attacked (toFrame/fromFrame), so the half-court AI numbers work at both ends.
-import { makePlayer } from './player.js';
+import { makePlayer, REACH_TIME } from './player.js';
 import { createGame, gainPossession, updateClear, scoreBasket, isOut, outOfBounds, tickClock, resetClock, shotClockViolation } from './sim/teamRules.js';
 import { CHECK, assignSpots, defendSpot, decideWithBall, pickReleaseMeter, choosePassTarget, stealChance, blockChance, isExposed, interceptChance } from './sim/teamAI.js';
 import { stepBall, isResting, launchBall, BALL_RADIUS } from './sim/ballPhysics.js';
@@ -86,7 +86,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
   function place(pl, x, z, facing) {
     const p = pl.p;
     p.placeAt(x, z, facing);
-    Object.assign(p, { hasBall: false, charging: false, move: null, finish: null, rebJump: false, jump: 0, jumpVel: 0, pickupCooldown: 0, catchRange: PICKUP_RANGE, boost: 0 });
+    Object.assign(p, { hasBall: false, charging: false, move: null, finish: null, rebJump: false, deny: 0, reach: 0, jump: 0, jumpVel: 0, pickupCooldown: 0, catchRange: PICKUP_RANGE, boost: 0 });
     pl.ai.action = null;
     pl.ai.passTo = null;
   }
@@ -194,6 +194,24 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     }
   }
 
+  /** The steal animation: a quick lunge toward the ball with the arm on the ball's side. */
+  function lunge(pl) {
+    const p = pl.p;
+    const dx = ball.p.x - p.pos.x;
+    const dz = ball.p.z - p.pos.z;
+    const d = Math.hypot(dx, dz) || 1;
+    p.reach = REACH_TIME;
+    // the player's right is (-cos f, sin f)
+    p.reachSide = dx * -Math.cos(p.facing) + dz * Math.sin(p.facing) >= 0 ? 1 : -1;
+    if (d < 2.5 && p.jump === 0) {
+      // a step at the ball (adds to whatever you were doing, capped)
+      p.vel.x += (dx / d) * 2.4;
+      p.vel.z += (dz / d) * 2.4;
+      const v = Math.hypot(p.vel.x, p.vel.z);
+      if (v > 5) p.vel.multiplyScalar(5 / v);
+    }
+  }
+
   /** Steal (on the ball handler) or block (on a shot just released). */
   function tryDefend(pl, holder) {
     if (pl.ai.stealCd > 0) return;
@@ -202,7 +220,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     const mine = pl.team === 0;
     // a pass in the air: reach in and try to tip it
     if (!holder && pass && pass.from.team !== pl.team) {
-      pl.p.reach = 0.35;
+      lunge(pl);
       const d = flat(ball.p, pl.p.pos);
       if (Math.random() < interceptChance({ dist: d, height: ball.p.y }) * defenseScale(R(pl, 'defense')) * tipScale(R(pass.from, 'playmaking'))) {
         // tipped: the ball pops up and drops near the defender; anyone can grab it
@@ -234,7 +252,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       return;
     }
     if (!holder || holder.team === pl.team) return;
-    pl.p.reach = 0.35;
+    lunge(pl);
     pl.ai.stealCd = 1.2; // a missed reach costs you a moment (set back to 0.8 on a steal)
     // reach for the ball itself: easier when a move swings it out in front of you
     const d = Math.min(flat(ball.p, pl.p.pos), flat(holder.p.pos, pl.p.pos));
@@ -301,6 +319,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     const me = pl.p;
     const ai = pl.ai;
     const out = { forward: 0, right: 0, sprint: false, shootDown: false, shootUp: false };
+    me.deny = 0; // (set again below while playing a passing lane)
     let target = null;
     let sprint = false;
     if (me.hasBall) {
@@ -384,6 +403,16 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       const onBall = man === holder;
       const h = holder.p.hoop; // the hoop this player defends
       target = W(defendSpot(F(man.p.pos, h), onBall, F(holder.p.pos, h)), h);
+      // off the ball and one pass away: play the passing lane (a step into the line from the ball to
+      // your man, arm out in it)
+      const toMan = flat(man.p.pos, holder.p.pos);
+      if (!onBall && toMan < 7.5 && toMan > 1.5) {
+        const k = 1.1 / toMan;
+        target = { x: man.p.pos.x + (holder.p.pos.x - man.p.pos.x) * k * 1.0 + (target.x - man.p.pos.x) * 0.35, z: man.p.pos.z + (holder.p.pos.z - man.p.pos.z) * k + (target.z - man.p.pos.z) * 0.35 };
+        const bx = holder.p.pos.x - me.pos.x;
+        const bz = holder.p.pos.z - me.pos.z;
+        me.deny = bx * -Math.cos(me.facing) + bz * Math.sin(me.facing) >= 0 ? 1 : -1;
+      }
       sprint = flat(target, me.pos) > 2;
       // hands up on the ball when the handler rises to shoot or gets near the rim
       const near = flat(holder.p.pos, me.pos) < 2.4;

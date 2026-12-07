@@ -645,6 +645,21 @@ Prompt (summary): no steal animation (reaching, playing the passing lane); no wa
   - `npm test` 155/155.
 - **Not tested:** with a controller in a real game.
 
+### 4t: Steal lunge and playing the passing lane (branch `step-4t-steal-reach`)
+- **Before:** a steal only swung the right arm out for 0.35 s, easy to miss.
+- **Change:**
+  - **Steal (yours and the AI's), 0.42 s:**
+    - A step at the ball (+2.4 m/s, capped at 5).
+    - The arm on the ball's side stabs out and swipes down and across, while the other arm goes back for balance.
+    - The body bends at the waist and gets low, then recovers.
+    - Same for tipping a pass.
+  - **AI passing lanes:** an AI defender whose man is one pass away (1.5–7.5 m from the ball) steps into the line between the ball and their man, with the arm on the ball's side held out in the lane (`deny`).
+- **Tested:**
+  - Electron (`tests/smoke/steal-sheet.js`): 8 frames of a steal from the side. The arm reaches and swipes, and the body bends into it and recovers.
+  - Electron: a 2v2 Broadcast shot of our Center sitting in the lane between their ball handler and their Center, arm out (`deny=-1`).
+  - `npm test` 155/155.
+- **Not tested:** whether denial changes how often the AI passes or gets picked off.
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).

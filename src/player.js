@@ -15,6 +15,7 @@ const JOG = 5.2; // m/s
 const SPRINT = 7.8;
 const ACCEL = 24; // m/s² (quick first step and cuts)
 const PICKUP_RANGE = 0.85;
+export const REACH_TIME = 0.42; // a steal lunge: step, swipe, recover
 const BODY_RADIUS = 0.35;
 // speed boost when you keep running straight out of a dribble move
 const BOOST_SPEED = 0.35; // +35% top speed at full boost
@@ -50,7 +51,9 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
     catchRange: PICKUP_RANGE, // widened briefly for passes from the ball machine
     faceRim: true, // turn to face the rim when standing still (Settings > Gameplay)
     handsUp: false, // hands up on defense (no ball): stronger contests, a bit slower
-    reach: 0, // seconds left of a reach for a steal (animation)
+    reach: 0, // seconds left of a reach for a steal (animation; REACH_TIME long)
+    reachSide: 1, // which arm reaches: 1 = right, -1 = left (the side the ball is on)
+    deny: 0, // off-ball defense: arm out in the passing lane on this side (1 right, -1 left, 0 none)
     passAnim: 0, // seconds left of a two-hand pass (animation)
     hoop: 0, // the hoop this player attacks: 0 = near, 1 = far (full-court 3v3; set by team.js)
     faceTarget: null, // {x,z} to stay facing while moving without the ball (defense: slide, don't turn and run; set by team.js)
@@ -240,7 +243,9 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
       handsUp: p.handsUp && !p.hasBall,
       rebound: p.rebJump && p.jump > 0,
       finish: p.finish ? { kind: p.finish.kind, air: p.finish.phase === 'air', done: Boolean(p.finish.released), t: p.finish.t } : null,
-      reach: p.reach > 0 ? Math.min(1, p.reach / 0.12) : 0,
+      reach: p.reach > 0 ? 1 - p.reach / REACH_TIME : 0, // progress of the lunge, 0..1
+      reachSide: p.reachSide,
+      deny: p.hasBall ? 0 : p.deny,
       twoHands: !p.hasBall && (p.passAnim > 0 || p.catchReady),
     });
     p.reach = Math.max(0, p.reach - dt);

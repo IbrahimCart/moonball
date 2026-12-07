@@ -127,6 +127,7 @@ export function makeAnimator(rig) {
     if (s.finish && !s.finish.air) drop += 0.12; // gather: sink into the last step before take-off
     drop += st.land * 0.16;
     drop += clamp(-accF * 0.01, 0, 0.06) * clamp01(speed / 2); // braking
+    if (!s.hasBall && s.reach > 0) drop += 0.14 * Math.sin(Math.PI * Math.min(1, s.reach * 1.1)); // steal lunge: get low
     drop = sp.drop.step(drop, dt);
     anim.drop = drop;
     // vertical bob: lowest at mid-stance of each foot; a light bounce on the toes when standing
@@ -191,6 +192,9 @@ export function makeAnimator(rig) {
     pitch += clamp(accF * 0.03, -0.22, 0.25);
     if (mv) pitch += (mv.crouch * 0.35 + mv.pitch) * mw;
     pitch = lerp(pitch, airborne ? -0.04 : 0.06, shotW);
+    // steal lunge: bend at the waist and stay low through the swipe
+    const reachEnv = !s.hasBall && s.reach > 0 ? Math.sin(Math.PI * Math.min(1, s.reach * 1.1)) : 0;
+    pitch += 0.42 * reachEnv;
     pitch = sp.pitch.step(pitch, dt);
     let roll = clamp(accR * 0.03, -0.3, 0.3) * (1 - shotW);
     if (mv) roll += -s.moveFrom * mv.lean * mw;
@@ -246,7 +250,18 @@ export function makeAnimator(rig) {
       if (!s.hasBall && s.rebound) a = mix(a, { rx: -3.0, rz: 0.12, ex: -0.1, wx: 0.3 }, 1);
       // a two-hand pass just made, or hands out for a pass on its way
       if (!s.hasBall && s.twoHands) a = mix(a, { rx: -1.35, rz: 0.12, ex: -0.45, wx: 0.1 }, 1);
-      if (!s.hasBall && s.reach > 0 && isRight) a = mix(a, { rx: -1.45, rz: 0.05, ex: -0.1, wx: 0.2 }, s.reach);
+      // playing the passing lane: the arm on the ball's side out in the lane, palm up to the pass
+      if (!s.hasBall && s.deny && !s.handsUp && isRight === s.deny > 0) a = mix(a, { rx: -1.2, rz: 0.85, ex: -0.25, wx: 0.25 }, 1);
+      // steal: the near arm stabs out at the ball then swipes down and across; the other arm goes back
+      if (!s.hasBall && s.reach > 0) {
+        const t = s.reach;
+        const env = Math.sin(Math.PI * Math.min(1, t * 1.1));
+        const reachArm = isRight === (s.reachSide ?? 1) > 0;
+        const pose = reachArm
+          ? { rx: -1.5 + 0.75 * t, rz: 0.3 - 0.65 * t, ex: -0.12, wx: 0.35 }
+          : { rx: 0.45, rz: 0.35, ex: -0.7, wx: 0 };
+        a = mix(a, pose, env);
+      }
       // dribble moves
       if (mv) {
         const isFrom = isRight === s.moveFrom > 0;
