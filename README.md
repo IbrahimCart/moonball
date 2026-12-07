@@ -40,8 +40,11 @@ Your teammates (white and orange) and the other team (navy and blue) are AI. The
 | Steal (on the ball handler or a pass going by) / block (right after a shot) | X, or Space without the ball | B, or X (□) without the ball |
 | Hands up on defense (hold, without the ball) | hold ↑ | hold right stick up |
 | Jump for a rebound / block (without the ball) | Z | Y (△) |
+| Set a screen (hold, while a teammate has the ball) / box out (hold, while a shot is up) | hold X | hold B (○) |
 
 Steals are easier when the ball handler's move swings the ball out in front of you. A missed reach takes a moment before you can try again. Without the ball, the shoot button (X / □ / Space) also steals.
+
+**Screens and box-outs:** a defender who runs into your screen gets hung up for a moment, and an AI ball handler comes off it. When a shot goes up, players near the rim box out (low, arms wide, between their man and the rim) before going for the ball.
 
 **Rebounds:** standing, you only grab a loose ball about waist high. For a ball coming down overhead, jump (Y / △ / Z): your arms go up and you reach about 2.9 m. AI players jump for rebounds too.
 
