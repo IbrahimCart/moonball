@@ -112,3 +112,10 @@ test('passes can be tipped only within reach and below about head height', () =>
   assert.ok(interceptChance({ dist: 0.3, height: 1.4 }) > 0.5);
   assert.ok(interceptChance({ dist: 0.3, height: 1.4 }) > interceptChance({ dist: 1.2, height: 1.4 }));
 });
+
+test('AI handler hurries a shot when the shot clock is about to run out', () => {
+  const r = decideWithBall({ pos: { x: 0, z: 3 }, holdTime: 0.2, needsClear: false, openness: 0.5, clock: 2, rng: () => 0.9 });
+  assert.equal(r.action, 'shoot');
+  const early = decideWithBall({ pos: { x: 0, z: 3 }, holdTime: 0.2, needsClear: false, openness: 0.5, clock: 10, rng: () => 0.9 });
+  assert.equal(early.action, 'drive');
+});

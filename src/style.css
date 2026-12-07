@@ -316,3 +316,24 @@ html, body {
 #contest b { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
 #contest.good b { color: #7dff9f; }
 #contest.bad b { color: #ff8a7a; }
+
+/* shot clock (team games): under the score */
+#shotclock {
+  position: fixed;
+  top: 168px;
+  right: 16px;
+  min-width: 46px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(10, 12, 20, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  font-size: 26px;
+  font-weight: 900;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: #ffe08a;
+  display: none;
+  pointer-events: none;
+}
+#shotclock.on { display: block; }
+#shotclock.low { color: #ff6b5c; }

@@ -81,3 +81,25 @@ test('the team that touched it last loses it, and nobody has to take it back', a
   assert.equal(g.needsClear, false);
   assert.equal(outOfBounds(g, 1), 0, 'their touch again: still ours');
 });
+
+test('shot clock: 12 s, runs out once, resets on turnovers, baskets and outs', async () => {
+  const { tickClock, shotClockViolation, outOfBounds, SHOT_CLOCK } = await import('../src/sim/teamRules.js');
+  assert.equal(SHOT_CLOCK, 12);
+  const g = createGame('3v3');
+  assert.equal(g.clock, 12);
+  let ran = 0;
+  for (let t = 0; t < 13; t += 0.1) if (tickClock(g, 0.1)) ran++;
+  assert.equal(ran, 1, 'runs out exactly once');
+  assert.equal(shotClockViolation(g), 1);
+  assert.equal(g.clock, 12);
+  tickClock(g, 5);
+  gainPossession(g, 0);
+  assert.equal(g.clock, 12, 'turnover');
+  tickClock(g, 5);
+  updateClear(g, 0, 0, 3.4);
+  scoreBasket(g, 0, 2);
+  assert.equal(g.clock, 12, 'basket');
+  tickClock(g, 5);
+  outOfBounds(g, 1);
+  assert.equal(g.clock, 12, 'out of bounds');
+});

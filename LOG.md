@@ -460,6 +460,18 @@ Claude created the **private** repo `IbrahimCart/streetball-moonshot` with the G
   - That check found a bug, now fixed: the team checking the ball at the top wasn't recorded as the last touch.
 - **Not tested:** by hand; a missed shot bouncing out off the rim.
 
+### 4g: Shot clock (branch `step-4g-shot-clock`)
+- **12 seconds**, the streetball / 3x3 standard, shown in a box under the score (red at 5 and under).
+- **When it runs:** while the offense has the ball or it's loose. It pauses while a shot is up.
+- **Resets:** every change of possession, a basket, an out of bounds, and an offensive rebound after the shot hit the rim.
+- **Running out:** "Shot clock violation", and the other team checks it at the top.
+- **AI:** shoots when there are under 2.5 s left (even before taking it back).
+- **Rules:** `tickClock`, `resetClock` and `shotClockViolation` in `src/sim/teamRules.js`, unit-tested.
+- **Tested:**
+  - `npm test` 131/131 (2 new).
+  - Electron (`tests/smoke/shot-clock-check.js`): you holding the ball at the top with everyone kept away: about 3 s in, the box showed 9. At 12 s: "Shot clock violation · their ball", their ball, clock back to 12. The screenshot shows the box under the score.
+- **Not tested:** the offensive-rebound reset in Electron (unit tests cover the rules; the rim flag is set from the ball's rim hits).
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).

@@ -5,10 +5,14 @@
 // steal, interception, loose ball), the new offense has to take it back behind the 3-point line
 // before it can score. A basket scored without taking it back doesn't count, and the other team
 // gets the ball.
+// Shot clock: 12 s (the streetball / 3x3 standard). Resets on every change of possession, after
+// baskets and out of bounds, and on an offensive rebound off the rim. Running out = the other
+// team's ball, checked at the top.
 import { isThreePointer } from './shooting.js';
 import { COURT } from '../courtDims.js';
 
 export const TARGET = 21;
+export const SHOT_CLOCK = 12;
 
 export function createGame(mode) {
   return {
@@ -20,6 +24,7 @@ export function createGame(mode) {
     offense: 0, // your team starts with the ball
     needsClear: false,
     winner: null,
+    clock: SHOT_CLOCK,
   };
 }
 
@@ -33,6 +38,7 @@ export function outOfBounds(g, lastTouch) {
   if (g.winner != null) return g.offense;
   g.offense = 1 - lastTouch;
   g.needsClear = false; // checked at the top, behind the arc
+  g.clock = SHOT_CLOCK;
   return g.offense;
 }
 
@@ -44,6 +50,7 @@ export function gainPossession(g, team) {
   if (g.winner != null || team === g.offense) return 'kept';
   g.offense = team;
   g.needsClear = true;
+  g.clock = SHOT_CLOCK;
   return 'turnover';
 }
 
@@ -64,11 +71,33 @@ export function scoreBasket(g, team, points) {
     // didn't take it back: no basket, and the ball goes to the other team at the top
     g.offense = 1 - team;
     g.needsClear = false;
+    g.clock = SHOT_CLOCK;
     return { counted: false, points: 0, reason: 'clear', next: g.offense, winner: null };
   }
   g.score[team] += points;
   if (g.score[team] >= g.target) g.winner = team;
   g.offense = g.makeItTakeIt ? team : 1 - team;
   g.needsClear = false;
+  g.clock = SHOT_CLOCK;
   return { counted: true, points, next: g.offense, winner: g.winner };
+}
+
+/** Offensive rebound off the rim: a fresh shot clock. */
+export function resetClock(g) {
+  g.clock = SHOT_CLOCK;
+}
+
+/** Run the shot clock (call only while the offense has the ball or it's loose, not during a shot). Returns true when it runs out. */
+export function tickClock(g, dt) {
+  if (g.winner != null || g.clock <= 0) return false;
+  g.clock = Math.max(0, g.clock - dt);
+  return g.clock === 0;
+}
+
+/** Shot clock violation: the other team's ball, checked at the top. Returns the team with the ball. */
+export function shotClockViolation(g) {
+  g.offense = 1 - g.offense;
+  g.needsClear = false;
+  g.clock = SHOT_CLOCK;
+  return g.offense;
 }

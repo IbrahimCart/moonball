@@ -4,7 +4,7 @@
 // Rules (sim/teamRules.js): 3v3 = streetball to 21 (the other team gets the ball after a basket),
 // 2v2 = make it, take it, to 21. After a turnover the ball has to be taken back past the arc.
 import { makePlayer } from './player.js';
-import { createGame, gainPossession, updateClear, scoreBasket, isOut, outOfBounds } from './sim/teamRules.js';
+import { createGame, gainPossession, updateClear, scoreBasket, isOut, outOfBounds, tickClock, resetClock, shotClockViolation } from './sim/teamRules.js';
 import { CHECK, assignSpots, defendSpot, decideWithBall, pickReleaseMeter, choosePassTarget, stealChance, blockChance, isExposed, interceptChance } from './sim/teamAI.js';
 import { stepBall, isResting, launchBall, BALL_RADIUS } from './sim/ballPhysics.js';
 import { planPass, steerPass } from './sim/pass.js';
@@ -262,7 +262,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
         const mates = team(pl.team)
           .filter((x) => x !== pl)
           .map((x) => ({ index: all.indexOf(x), open: openness(x) }));
-        const d = decideWithBall({ pos: me.pos, holdTime, needsClear: game.needsClear && game.offense === pl.team, openness: openness(pl), mates });
+        const d = decideWithBall({ pos: me.pos, holdTime, needsClear: game.needsClear && game.offense === pl.team, openness: openness(pl), mates, clock: game.clock });
         ai.action = d.action;
         ai.mate = d.mate;
       }
@@ -355,6 +355,8 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       // defenders close by jump to contest
       for (const o of opponents(pl)) if (!o.isYou && flat(o.p.pos, pl.p.pos) < 1.8 && Math.random() < 0.7) jump(o);
     } else if (e.type === 'pickup') {
+      // offensive rebound off the rim: a fresh shot clock
+      if (shot && shot.rim && shot.team === pl.team) resetClock(game);
       ballFree = false;
       lastTouch = pl.team;
       pass = null;
@@ -425,6 +427,17 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       hud.flash(holder.team === 0 ? 'Taken back: your ball is live' : 'They took it back', 'info');
     }
     if (shot) shot.age += dt;
+    // shot clock: runs while the offense has the ball or it's loose; stops while a shot is up
+    const shotUp = shot && !shot.blocked && !holder;
+    if (freeze <= 0 && resetIn <= 0 && game.winner == null && !shotUp && tickClock(game, dt)) {
+      const next = shotClockViolation(game);
+      for (const x of all) Object.assign(x.p, { hasBall: false, charging: false, move: null, pickupCooldown: 1.5 });
+      shot = null;
+      pass = null;
+      hud.flash(`Shot clock violation · ${next === 0 ? 'your' : 'their'} ball`, next === 0 ? 'good' : 'bad');
+      resetIn = 1.1;
+    }
+    hud.setShotClock(game.winner == null ? game.clock : null);
     if (pass) {
       pass.age += dt;
       if (pass.age > 2) pass = null;
@@ -487,6 +500,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     if (!all.some((x) => x.p.hasBall)) {
       const ev = stepBall(ball, dt, []);
       for (const e of ev) if (e.type === 'score') onBasket(e);
+      if (shot && ev.some((e) => e.type === 'rim')) shot.rim = true;
       const hitFence = ev.some((e) => e.type === 'fence');
       if (hitFence || (ball.p.y <= BALL_RADIUS + 0.03 && isOut(ball.p.x, ball.p.z))) callOut(null);
       // stuck somewhere: give it to the nearest player
@@ -502,6 +516,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
   }
 
   function dispose() {
+    hud.setShotClock(null);
     for (const x of all) if (!x.isYou) scene.remove(x.p.rig.root);
     you.contest = 0;
     you.catchRange = PICKUP_RANGE;

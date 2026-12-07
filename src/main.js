@@ -84,6 +84,7 @@ function startMode(m) {
     player.placeAt(0, 2.5);
     player.hasBall = true;
     pendingShot = null;
+    hud.setShotClock(null);
     hud.setScore(stats.points, stats.made, stats.attempts);
     hud.flash(`Freestyle: ${keyLabel(K().pass)} / ${padLabel(settings.controls.pad.pass)} for a pass`, 'info');
   }

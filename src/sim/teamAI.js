@@ -76,12 +76,14 @@ export function defendSpot(man, onBall, ball) {
  * @param s.needsClear  the team still has to take it back behind the arc
  * @param s.openness    distance to the nearest defender (m)
  * @param s.mates       [{index, open}] teammates and how open they are
+ * @param s.clock       seconds left on the shot clock
  * @param s.rng         () => 0..1
  * @returns {{action:'clear'|'shoot'|'pass'|'drive', mate?:number}}
  */
-export function decideWithBall({ pos, holdTime, needsClear, openness, mates = [], rng = Math.random }) {
-  if (needsClear && !isThreePointer(pos.x, pos.z)) return { action: 'clear' };
+export function decideWithBall({ pos, holdTime, needsClear, openness, mates = [], clock = 12, rng = Math.random }) {
+  if (needsClear && !isThreePointer(pos.x, pos.z) && clock > 3) return { action: 'clear' };
   const d = distanceToHoop(pos.x, pos.z);
+  if (clock < 2.5) return { action: 'shoot' }; // beat the shot clock
   const best = mates.reduce((a, m) => (!a || m.open > a.open ? m : a), null);
   if (d < 1.9 && openness > 0.6) return { action: 'shoot' };
   if (d < 7.4 && openness > 2.2 && holdTime > 0.5) return { action: 'shoot' };

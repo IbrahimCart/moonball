@@ -10,6 +10,8 @@ export function makeHud() {
   const good = meter.querySelector('.good');
   const toast = document.getElementById('toast');
   const contestEl = document.getElementById('contest');
+  const clockEl = document.getElementById('shotclock');
+  let clockShown = '';
   let contestTimer = 0;
 
   // place the green and white zones on the meter (bottom = 0, top = METER.max)
@@ -58,6 +60,14 @@ export function makeHud() {
       const good = ourShot ? level !== 'heavy' : level !== 'open';
       contestEl.className = `on ${good ? 'good' : 'bad'}`;
       contestTimer = 2.2;
+    },
+    /** team games: seconds left on the shot clock, or null to hide it */
+    setShotClock(sec) {
+      const text = sec == null ? '' : String(Math.ceil(sec - 1e-6));
+      if (text === clockShown) return;
+      clockShown = text;
+      clockEl.textContent = text;
+      clockEl.className = sec == null ? '' : sec <= 5 ? 'on low' : 'on';
     },
     flash(text, kind = '') {
       toast.textContent = text;
