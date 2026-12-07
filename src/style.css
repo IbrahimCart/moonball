@@ -337,3 +337,8 @@ html, body {
 }
 #shotclock.on { display: block; }
 #shotclock.low { color: #ff6b5c; }
+
+/* Resume (a paused game): only shown while there is a game to go back to */
+#menu button[hidden] { display: none; }
+#menu button.resume { border-color: rgba(125, 255, 159, 0.45); }
+#menu button.resume b { color: #7dff9f; }

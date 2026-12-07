@@ -65,12 +65,14 @@ const menu = makeMenu({
   onStart: (m) => startMode(m),
   onAction: (a) => {
     if (a === 'settings') settingsUI.open();
+    if (a === 'resume') resumeGame();
   },
 });
 let teamGame = null; // the running 2v2 / 3v3 game, if any
 const isTeamMode = (m) => m === '2v2' || m === '3v3';
 function startMode(m) {
   mode = m;
+  pausedMode = null;
   menu.close();
   wasShootHeld = true; // a Space/A press that started the game must not also start a shot
   if (teamGame) {
@@ -79,7 +81,7 @@ function startMode(m) {
   }
   machine.root.visible = m === 'freestyle';
   if (isTeamMode(m)) {
-    teamGame = makeTeamGame({ scene, mode: m, you: player, ball, hud, rumble, onOver: () => openMenu() });
+    teamGame = makeTeamGame({ scene, mode: m, you: player, ball, hud, rumble, onOver: () => openMenu({ over: true }) });
   } else {
     player.placeAt(0, 2.5);
     player.hasBall = true;
@@ -90,9 +92,24 @@ function startMode(m) {
   }
   updateHelp();
 }
-function openMenu() {
+let pausedMode = null; // the mode paused by Esc (Resume goes back to it)
+const canResume = () => Boolean(pausedMode) && (pausedMode === 'freestyle' || (teamGame && teamGame.game.winner == null));
+/** Esc mid-game: pause and show the menu (with Resume). After a game ends: the menu without Resume. */
+function openMenu({ over = false } = {}) {
+  if (mode && !over) pausedMode = mode;
+  if (over) pausedMode = null;
   mode = null;
+  menu.setResumable(canResume());
   menu.open();
+}
+function resumeGame() {
+  if (!canResume()) return;
+  mode = pausedMode;
+  pausedMode = null;
+  menu.setResumable(false);
+  menu.close();
+  wasShootHeld = true; // the key that resumed must not also start a shot
+  updateHelp();
 }
 
 // ----- score -----
@@ -279,6 +296,7 @@ window.__streetball = {
   setQuality,
   startMode, // e.g. startMode('freestyle'); scripted input also skips the menu
   openMenu,
+  resumeGame,
   get mode() {
     return mode;
   },
@@ -336,7 +354,10 @@ renderer.setAnimationLoop((timestamp) => {
   if (scripted.active && !mode && !teamGame) startMode('freestyle'); // automated checks skip the menu
   const inMenu = !mode;
   if (inSettings) settingsUI.update(pad);
-  else if (inMenu) menu.update(keys, pad);
+  else if (inMenu) {
+    if (canResume() && (pressedK('menu') || pad?.menu || pad?.start || pad?.back)) resumeGame();
+    else menu.update(keys, pad);
+  }
   else if (pressedK('menu') || pad?.menu || pad?.start) openMenu();
 
   // keyboard, controller and hands work together; shooting starts on the first press of any of

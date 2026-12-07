@@ -4,6 +4,7 @@ export function makeMenu({ onStart, onAction = () => {} }) {
   const el = document.getElementById('menu');
   const buttons = [...el.querySelectorAll('button[data-mode], button[data-action]')];
   let sel = buttons.findIndex((b) => !b.disabled);
+  const resumeBtn = el.querySelector('button[data-action="resume"]');
 
   const paint = () => buttons.forEach((b, i) => b.classList.toggle('sel', i === sel));
   const step = (dir) => {
@@ -39,7 +40,16 @@ export function makeMenu({ onStart, onAction = () => {} }) {
     },
     open() {
       el.classList.add('on');
+      // a paused game: Resume is first and selected
+      if (resumeBtn && !resumeBtn.disabled) sel = buttons.indexOf(resumeBtn);
+      else if (buttons[sel]?.disabled) sel = buttons.findIndex((b) => !b.disabled);
       paint();
+    },
+    /** show or hide the Resume button (a game is paused) */
+    setResumable(on) {
+      if (!resumeBtn) return;
+      resumeBtn.disabled = !on;
+      resumeBtn.hidden = !on;
     },
     close() {
       el.classList.remove('on');

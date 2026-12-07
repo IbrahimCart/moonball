@@ -472,6 +472,14 @@ Claude created the **private** repo `IbrahimCart/streetball-moonshot` with the G
   - Electron (`tests/smoke/shot-clock-check.js`): you holding the ball at the top with everyone kept away: about 3 s in, the box showed 9. At 12 s: "Shot clock violation · their ball", their ball, clock back to 12. The screenshot shows the box under the score.
 - **Not tested:** the offensive-rebound reset in Electron (unit tests cover the rules; the rim flag is set from the ball's rim hits).
 
+### 4h: Pause and resume (branch `step-4h-pause-resume`)
+- **Pausing:** Esc (or the controller's Menu button) mid-game now pauses. The menu shows **Resume** first, already selected.
+- **Resuming:** Esc again, Enter, Menu or B goes straight back, with the score, the shot clock and everyone's positions as they were. The game is frozen while paused.
+- **New game:** picking a mode still starts a fresh game.
+- **After a game ends:** the menu has no Resume.
+- **Tested:** Electron (`tests/smoke/pause-check.js`): Esc → menu with Resume shown and selected → Esc → same 3v3, score still 5–0, shot clock unchanged while paused. After a finished game, Resume is hidden. The screenshot shows the paused menu.
+- **Not tested:** with a controller.
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).
