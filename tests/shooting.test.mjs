@@ -125,3 +125,12 @@ test('a release that was green when open is not green under a heavy contest', ()
   for (let seed = 1; seed <= 30; seed++) if (simulate(releaseAt(0, COURT.hoopZ + 7.3), meter, { seed, contest: 1 }).scored) makes++;
   assert.ok(makes < 22, `made ${makes}/30`);
 });
+
+test('jump shot: the top of the jump comes when the meter reaches the middle of the green', async () => {
+  const { SHOT_JUMP, METER, meterValue } = await import('../src/sim/shooting.js');
+  const apexTime = SHOT_JUMP.takeoff + SHOT_JUMP.vel / 9.81;
+  assert.ok(Math.abs(meterValue(apexTime) - METER.sweet) < 1e-9);
+  const height = (SHOT_JUMP.vel * SHOT_JUMP.vel) / (2 * 9.81);
+  assert.ok(height > 0.3 && height < 0.6, `jump ${height.toFixed(2)} m`);
+  assert.ok(meterValue(SHOT_JUMP.takeoff) < METER.sweet - METER.goodHalf, 'leaves the floor well before the release window');
+});

@@ -11,6 +11,16 @@ export const METER = Object.freeze({
   max: 1.3, // auto-release (very late) here
 });
 
+/**
+ * The jump in a jump shot: dip and load until `takeoff` seconds into the hold, then leave the floor
+ * so the top of the jump comes exactly when the meter reaches the middle of the green (a release
+ * there is at the top of the jump, like a real jumper). About 0.43 m high.
+ */
+export const SHOT_JUMP = Object.freeze({
+  takeoff: 0.36,
+  vel: 9.81 * (METER.sweet * METER.fillTime - 0.36),
+});
+
 /** Meter value for how long Space has been held. */
 export function meterValue(holdSeconds) {
   return Math.max(0, holdSeconds) / METER.fillTime;

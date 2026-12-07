@@ -124,8 +124,9 @@ export function makeAnimator(rig) {
     if (mv) drop += mv.crouch * 0.2 * mw;
     if (s.charging) {
       const t = s.chargeTime;
-      const dip = t < 0.15 ? smooth(t / 0.15) : 1 - 0.8 * smooth(clamp01((t - 0.15) / 0.3));
-      drop = lerp(drop, 0.05 + dip * 0.14, chargeW);
+      // load: sink fast, then drive up through the legs to leave the floor at 0.36 s
+      const dip = t < 0.2 ? smooth(t / 0.2) : 1 - smooth(clamp01((t - 0.2) / 0.16));
+      drop = lerp(drop, 0.03 + dip * 0.18, chargeW);
     }
     if (airborne) drop = lerp(drop, 0.02, s.rebound || s.finish ? 1 : shotW); // legs extend in the air
     if (s.finish && !s.finish.air) drop += 0.12; // gather: sink into the last step before take-off
@@ -280,10 +281,15 @@ export function makeAnimator(rig) {
         a = mix(a, { rx: m.rx, rz: m.rz, ex: m.ex, wx: 0 }, mw);
       }
       // jump shot: set point, then follow-through (shooting hand is the right)
+      // (by meter: gather at the chest in the dip, lift to the set point above the forehead with the
+      // elbow under the ball as you rise, then start to extend just before the green at the top)
       const t = clamp01(s.meter ?? 0);
-      const set = isRight
-        ? { rx: -1.5 - 1.1 * t, rz: 0.05, ex: -1.75 + 0.6 * t, wx: -1.0 }
-        : { rx: -1.4 - 0.95 * t, rz: -0.15, ex: -1.6 + 0.3 * t, wx: 0 };
+      // (upper arm angle rx + elbow ex = forearm angle: the set point has the forearm straight up)
+      const chest = isRight ? { rx: -0.3, rz: 0.15, ex: -2.15, wx: -0.5 } : { rx: -0.3, rz: -0.05, ex: -2.05, wx: 0 };
+      const setPt = isRight ? { rx: -2.0, rz: 0.08, ex: -1.15, wx: -1.1 } : { rx: -1.85, rz: -0.3, ex: -1.3, wx: 0.1 };
+      const ready = isRight ? { rx: -2.3, rz: 0.04, ex: -0.75, wx: -0.9 } : { rx: -1.95, rz: -0.28, ex: -1.15, wx: 0.1 };
+      const set =
+        t < 0.2 ? chest : t < 0.62 ? mix(chest, setPt, smooth((t - 0.2) / 0.42)) : mix(setPt, ready, smooth(clamp01((t - 0.62) / 0.2)));
       const thru = isRight ? { rx: -2.9, rz: 0, ex: -0.1, wx: 1.2 } : { rx: -2.0, rz: 0.45, ex: -0.5, wx: 0.3 };
       if (s.charging) a = mix(a, set, chargeW);
       else if (follow > 0 && st.followTime < 1.2) a = mix(a, thru, follow);

@@ -4,7 +4,7 @@ import { COURT } from './courtDims.js';
 import { makeAstronaut } from './astronaut.js';
 import { makeAnimator } from './animator.js';
 import { BALL_RADIUS, launchBall } from './sim/ballPhysics.js';
-import { METER, meterValue, planShot, isThreePointer, distanceToHoop } from './sim/shooting.js';
+import { METER, SHOT_JUMP, meterValue, planShot, isThreePointer, distanceToHoop } from './sim/shooting.js';
 import { greenScale, shotKind, speedScale, reboundBoost } from './sim/roles.js';
 import { FINISH, chooseFinish, finishChance, planLayup, planDunk, dunkSpot, layupSpot } from './sim/finish.js';
 import { toFrame, fromFrame, vecFrame, fenceFrontZ, layout, MIRROR } from './sim/layout.js';
@@ -206,6 +206,7 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
       else {
         p.charging = true;
         p.chargeTime = 0;
+        p.shotJumped = false;
         p.sprintAtStart = speed > JOG + 0.5;
       }
     }
@@ -216,6 +217,12 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
       else {
         p.chargeTime += dt;
         if (meterValue(p.chargeTime) >= METER.max) releasedNow = true;
+        // the rise: off the floor after the dip, so the top of the jump meets the green
+        if (!p.shotJumped && p.chargeTime >= SHOT_JUMP.takeoff && p.jump === 0) {
+          p.shotJumped = true;
+          p.jumpVel = SHOT_JUMP.vel;
+          p.jump = 0.001;
+        }
       }
     }
 
@@ -279,12 +286,12 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
           if (p.jumpVel <= 0.25 && !p.finish.released) releaseFinish(events);
         }
       } else if (p.charging) {
-        // ball rises from chest to above the head as the meter fills
-        const t = Math.min(1, meterValue(p.chargeTime));
-        const fwd = 0.28 - t * 0.12;
-        ball.p.x = p.pos.x + Math.sin(p.facing) * fwd;
-        ball.p.z = p.pos.z + Math.cos(p.facing) * fwd;
-        ball.p.y = (1.35 - anim.drop + t * 1.0) * rig.height + p.jump; // follows the dip and rise
+        // the ball sits in the shooting hand (posed by the animator): gathered at the chest in the
+        // dip, then carried up to the set point above the forehead as you rise
+        rig.armR.hand.getWorldPosition(handWorld);
+        ball.p.x = handWorld.x + Math.sin(p.facing) * 0.07;
+        ball.p.z = handWorld.z + Math.cos(p.facing) * 0.07;
+        ball.p.y = handWorld.y + BALL_RADIUS * 0.75;
       } else {
         // dribble: the ball stays under the dribbling hand (its real position after posing), touches
         // the palm at the top of each bounce, and is pushed slightly ahead when running
@@ -339,8 +346,11 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
       const m = meterValue(Math.max(0, p.chargeTime - (input.shootUp ? input.shootLag || 0 : 0)));
       p.charging = false;
       p.justReleased = true; // the animator starts the follow-through next frame
-      p.jumpVel = 3.0; // ~0.45 m jump
-      p.jump = 0.001;
+      // already in the air: the jump carries on; let go before the rise: a quick hop (a set shot)
+      if (p.jump === 0 && !p.shotJumped) {
+        p.jumpVel = 2.2;
+        p.jump = 0.001;
+      }
       rig.armR.hand.getWorldPosition(handWorld);
       const from = { x: ball.p.x, y: Math.max(ball.p.y, handWorld.y), z: ball.p.z };
       const shot = planShot(from, m, { shooting: p.shooting, moving: p.sprintAtStart, contest: p.contest, greenScale: p.greenScale, hoop: p.hoop });

@@ -686,6 +686,21 @@ Prompt (summary): no steal animation (reaching, playing the passing lane); no wa
   - `npm test` 155/155.
 - **Not tested:** a missed shot's rebound after a box-out in this check, and boxing out with a controller.
 
+### 4w: A real jump shot (branch `step-4w-jump-shot`)
+- **Before:** the shooter stood flat with the ball overhead while the meter filled, and only hopped after letting go.
+- **Change:**
+  - **The dip:** sink fast (0.2 s), then drive up through the legs.
+  - **The rise:** off the floor at 0.36 s, about 0.43 m high (`SHOT_JUMP` in `src/sim/shooting.js`), timed so the top of the jump comes exactly when the meter reaches the middle of the green. A green release is at the top of the jump.
+  - **Late release:** letting go late means releasing on the way down. Letting go before the rise is a set shot with a small hop.
+  - **Arms:** gather the ball at the chest during the dip, lift it to a set point above the forehead with the shooting elbow under it and the guide hand on the side, then start extending just before the green. The follow-through is unchanged.
+  - **Ball:** it now sits in the shooting hand the whole way (it used to follow a fixed path).
+- **Tested:**
+  - `npm test` 156/156. New test: the top of the jump is at the middle of the green, the jump is 0.3–0.6 m, and take-off is well before the release window.
+  - Electron (`tests/smoke/jumpshot-sheet.js`): jump height per frame 0.00 until meter 0.45, then 0.17, 0.29, 0.37, 0.41, released at 0.42 m (top). Graded perfect and went in.
+  - Electron: close-ups of the gather (knees bent, ball at the chest), the set point in the air, and the follow-through.
+  - Electron: `green-check` 5/5 open and 5/5 guarded.
+- **Not tested:** how the new timing feels with a controller (the meter itself is unchanged).
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).
