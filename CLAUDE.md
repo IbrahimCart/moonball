@@ -3,7 +3,7 @@
 TCSS 490 Artifact 5. A 1v1 half-court streetball game, shipped as a Windows Electron app, with optional webcam hand-gesture controls.
 
 ## Rules (from the owner's brief)
-- Work only inside `D:\streetball`. Do not read or change anything else on the PC. Exception (owner, 2026-11-29): `C:\Users\ibrah\air-orchestra` may be **read** for adapting its code; never change it or run git there. Its `hands.js`/`gestures.js` are copied in `reference/`.
+- Work only inside `C:\Users\ibrah\code\moonball` (moved from `D:\streetball` on the old PC, 2026-12-06). Do not read or change anything else on the PC. Exception (owner, 2026-11-29): `C:\Users\ibrah\code\air-orchestra` may be **read** for adapting its code; never change it or run git there. Its `hands.js`/`gestures.js` are copied in `reference/`.
 - Ask before installing anything, deleting files, running unshown commands, changing system settings, or using the camera.
 - Nothing leaves the PC without a yes: no `git push`, repos, releases or uploads.
 - The GitHub repo is **public** since 2026-11-29: `IbrahimCart/moonball` (renamed from `streetball-moonshot` at the owner's request). The web version is live on GitHub Pages at https://ibrahimcart.github.io/moonball/ from the `gh-pages` branch. Updating it (`npm run publish:web -- --yes`) puts the game on the public internet, so it needs the owner's yes each time. Never commit secrets: everything pushed is public.
