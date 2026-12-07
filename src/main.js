@@ -5,6 +5,8 @@
 import * as THREE from 'three';
 import { makeMenu } from './menu.js';
 import { makePick } from './pick.js';
+import { setFullCourt, fromFrame } from './sim/layout.js';
+import { COURT } from './courtDims.js';
 import { makeTeamGame } from './team.js';
 import { makeBallMachine } from './ballMachine.js';
 import { makeHandMode, listCameras } from './handMode.js';
@@ -84,6 +86,11 @@ function startMode(m, youRole = 0) {
     teamGame = null;
   }
   machine.root.visible = m === 'freestyle';
+  // 3v3 is played full court (two hoops); Freestyle and 2v2 on the half court
+  const full = m === '3v3';
+  setFullCourt(full);
+  env.setFullCourt(full);
+  player.hoop = 0; // your team always attacks the near hoop
   if (isTeamMode(m)) {
     teamGame = makeTeamGame({ scene, mode: m, you: player, ball, hud, rumble, youRole, onOver: () => openMenu({ over: true }) });
   } else {
@@ -436,6 +443,9 @@ renderer.setAnimationLoop((timestamp) => {
     ballMesh.rotateOnWorldAxis(axis, (sp * dt) / BALL_RADIUS);
   }
 
+  // full court: the follow camera looks toward the hoop the team with the ball attacks
+  const camHoop = fromFrame({ x: 0, z: COURT.hoopZ }, teamGame?.game.full ? teamGame.game.offense : 0);
+  rig.setHoop(camHoop.x, camHoop.z);
   rig.update(dt, player.pos, ball.p);
   anchor.set(player.pos.x, 1.6, player.pos.z);
   hud.setMeter(settings.gameplay.showMeter ? player.meter() : null, anchor, rig.camera, player.contest, player.greenScale);

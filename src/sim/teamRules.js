@@ -12,7 +12,10 @@ import { isThreePointer } from './shooting.js';
 import { COURT } from '../courtDims.js';
 
 export const TARGET = 21;
-export const SHOT_CLOCK = 12;
+export const SHOT_CLOCK = 12; // half court
+export const FULL_SHOT_CLOCK = 24; // full court (time to bring it up)
+/** world z of the far baseline of a full court */
+const FAR_BASELINE_Z = 2 * COURT.halfLineZ - COURT.baselineZ;
 
 export function createGame(mode) {
   return {
@@ -20,17 +23,23 @@ export function createGame(mode) {
     size: mode === '3v3' ? 3 : 2,
     target: TARGET,
     makeItTakeIt: mode === '2v2',
+    // 3v3 is played full court: two hoops, no taking it back, inbound after a basket
+    full: mode === '3v3',
+    shotClock: mode === '3v3' ? FULL_SHOT_CLOCK : SHOT_CLOCK,
     score: [0, 0],
     offense: 0, // your team starts with the ball
     needsClear: false,
     winner: null,
-    clock: SHOT_CLOCK,
+    clock: mode === '3v3' ? FULL_SHOT_CLOCK : SHOT_CLOCK,
   };
 }
 
-/** Out of bounds: beyond a sideline, the baseline, or the half-court line (the top of the half court). */
-export function isOut(x, z) {
-  return Math.abs(x) > COURT.halfWidth || z < COURT.baselineZ || z > COURT.halfLineZ;
+/**
+ * Out of bounds: beyond a sideline or the baseline; on a half court also past the half-court line,
+ * on a full court past the far baseline.
+ */
+export function isOut(x, z, full = false) {
+  return Math.abs(x) > COURT.halfWidth || z < COURT.baselineZ || z > (full ? FAR_BASELINE_Z : COURT.halfLineZ);
 }
 
 /** The ball went out (or its holder stepped out); `lastTouch` team loses it. Returns the team with the ball. */
@@ -38,7 +47,7 @@ export function outOfBounds(g, lastTouch) {
   if (g.winner != null) return g.offense;
   g.offense = 1 - lastTouch;
   g.needsClear = false; // checked at the top, behind the arc
-  g.clock = SHOT_CLOCK;
+  g.clock = g.shotClock;
   return g.offense;
 }
 
@@ -49,8 +58,8 @@ export function outOfBounds(g, lastTouch) {
 export function gainPossession(g, team) {
   if (g.winner != null || team === g.offense) return 'kept';
   g.offense = team;
-  g.needsClear = true;
-  g.clock = SHOT_CLOCK;
+  g.needsClear = !g.full; // half court: take it back past the arc (full court: just go the other way)
+  g.clock = g.shotClock;
   return 'turnover';
 }
 
@@ -71,20 +80,20 @@ export function scoreBasket(g, team, points) {
     // didn't take it back: no basket, and the ball goes to the other team at the top
     g.offense = 1 - team;
     g.needsClear = false;
-    g.clock = SHOT_CLOCK;
+    g.clock = g.shotClock;
     return { counted: false, points: 0, reason: 'clear', next: g.offense, winner: null };
   }
   g.score[team] += points;
   if (g.score[team] >= g.target) g.winner = team;
   g.offense = g.makeItTakeIt ? team : 1 - team;
   g.needsClear = false;
-  g.clock = SHOT_CLOCK;
+  g.clock = g.shotClock;
   return { counted: true, points, next: g.offense, winner: g.winner };
 }
 
 /** Offensive rebound off the rim: a fresh shot clock. */
 export function resetClock(g) {
-  g.clock = SHOT_CLOCK;
+  g.clock = g.shotClock;
 }
 
 /** Run the shot clock (call only while the offense has the ball or it's loose, not during a shot). Returns true when it runs out. */
@@ -98,6 +107,6 @@ export function tickClock(g, dt) {
 export function shotClockViolation(g) {
   g.offense = 1 - g.offense;
   g.needsClear = false;
-  g.clock = SHOT_CLOCK;
+  g.clock = g.shotClock;
   return g.offense;
 }

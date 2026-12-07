@@ -580,6 +580,34 @@ Answers: 2v2 stays half-court. Add layups and dunks. Both teams have the same li
   - Electron, 60 s of AI play: 2–4. Shots were 3 made dunks, 3 missed dunks and 1 made layup.
 - **Not tested:** how it feels with a controller. Whether the AI now takes too few jump shots.
 
+### 4p: Full-court 3v3 (branch `step-4p-full-court`)
+- **Change:**
+  - **The court:** 3v3 is played on a full court. The far half is the near half turned 180° about the half-court line (`src/sim/layout.js`), with a second hoop, mirrored lines, a full centre circle, a longer fence and two extra (non-shadow) floodlights. 2v2 and Freestyle stay on the half court.
+  - **Who attacks where:** your team attacks the near hoop, the other team the far one.
+  - **3v3 rules:**
+    - Nobody takes it back. A defensive rebound or steal goes straight the other way.
+    - After a basket, the team that was scored on inbounds under that hoop and brings it up. Their Point Guard (slot 1) takes it; that's you if you picked the PG.
+    - The game still starts with a check at the top.
+    - Out of bounds is past the sidelines or either baseline.
+    - A basket only counts through the hoop your team attacks.
+    - The shot clock is 24 s (was 12) so there is time to bring it up.
+  - **AI and camera:**
+    - AI spots, drives, defense and rebounds are worked out in the frame of the hoop being attacked, so the half-court AI works at both ends.
+    - Shots, layups and dunks aim at the shooter's hoop. The ball physics checks both hoops (the far one by mirroring the ball).
+    - The follow camera looks toward the hoop the team with the ball attacks.
+- **Tested:**
+  - `npm test` 155/155. New `tests/layout.test.mjs`: a green jumper and a made layup at the far hoop go through the far hoop in the real physics. Team rules tests now cover the full-court rules.
+  - Electron: a screenshot of the full court from above.
+  - Electron, 60 s of AI play (me as the idle Center):
+    - Score 2–2, with 12 possession changes and steals 2/4.
+    - Shots at both ends: their jumper and dunk at the far hoop (z 14–19), ours at the near one.
+    - No double holders.
+  - Electron: `team-check` in 2v2 (half court, 0–2) and `green-check` 5/5 open and guarded.
+- **Not tested:**
+  - How the camera turning around on a change of possession feels in play.
+  - The far half is lit by two extra floodlights without shadows.
+  - The fixed camera views (Broadcast, Wide...) still frame the near half only.
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).

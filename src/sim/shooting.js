@@ -1,5 +1,6 @@
 // Shot timing meter, shot aiming and 2/3-point rules. Pure functions (no Three.js), tested in Node.
 import { COURT } from '../courtDims.js';
+import { MIRROR } from './layout.js';
 import { GRAVITY } from './ballPhysics.js';
 
 export const METER = Object.freeze({
@@ -37,13 +38,15 @@ export function gradeRelease(value, contest = 0, scale = 1) {
   return { error, grade };
 }
 
-/** Horizontal distance from the hoop centre. */
-export function distanceToHoop(x, z) {
+/** Horizontal distance from the hoop centre (hoop 1 = the far hoop of a full court). */
+export function distanceToHoop(x, z, hoop = 0) {
+  if (hoop) return distanceToHoop(-x, MIRROR - z);
   return Math.hypot(x, z - COURT.hoopZ);
 }
 
-/** True if a shot taken with feet at (x, z) is worth 3. */
-export function isThreePointer(x, z) {
+/** True if a shot taken with feet at (x, z) is worth 3 (at hoop 0 = near, 1 = far). */
+export function isThreePointer(x, z, hoop = 0) {
+  if (hoop) return isThreePointer(-x, MIRROR - z);
   const cornerEndZ = COURT.hoopZ + Math.sqrt(COURT.threeR ** 2 - COURT.threeCornerX ** 2);
   if (z <= cornerEndZ) return Math.abs(x) >= COURT.threeCornerX;
   return distanceToHoop(x, z) > COURT.threeR;
@@ -90,7 +93,9 @@ function gaussian(rng) {
  * The contest shrinks the green zone (greenHalf). A release inside the green you see always goes
  * in, contested or not. Outside it, timing, skill, moving and the contest all spread the shot.
  */
-export function planShot(from, meter, { shooting = 0.5, moving = false, contest = 0, greenScale = 1, rng = Math.random } = {}) {
+export function planShot(fromWorld, meter, { shooting = 0.5, moving = false, contest = 0, greenScale = 1, hoop = 0, rng = Math.random } = {}) {
+  // (worked out in the frame of the near hoop; a shot at the far hoop is mirrored in and out)
+  const from = hoop ? { x: -fromWorld.x, y: fromWorld.y, z: MIRROR - fromWorld.z } : fromWorld;
   const c = Math.max(0, Math.min(1, contest));
   const { error, grade } = gradeRelease(meter, c, greenScale);
   const dist = distanceToHoop(from.x, from.z);
@@ -123,5 +128,10 @@ export function planShot(from, meter, { shooting = 0.5, moving = false, contest 
   };
   const angle = shotAngle(dist);
   const velocity = solveLaunch(from, target, angle);
-  return { grade, error, target, angle, velocity, contest: c, green: greenHalf(c, greenScale), greenScale, points: isThreePointer(from.x, from.z) ? 3 : 2 };
+  const out = { grade, error, target, angle, velocity, contest: c, green: greenHalf(c, greenScale), greenScale, points: isThreePointer(from.x, from.z) ? 3 : 2, hoop };
+  if (hoop) {
+    out.target = { x: -target.x, y: target.y, z: MIRROR - target.z };
+    if (velocity) out.velocity = { x: -velocity.x, y: velocity.y, z: -velocity.z };
+  }
+  return out;
 }

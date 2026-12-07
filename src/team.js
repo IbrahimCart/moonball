@@ -3,6 +3,9 @@
 // and shoot with the same code (and the same shot meter) as you.
 // Rules (sim/teamRules.js): 3v3 = streetball to 21 (the other team gets the ball after a basket),
 // 2v2 = make it, take it, to 21. After a turnover the ball has to be taken back past the arc.
+// 3v3 is played full court (sim/layout.js): your team attacks the near hoop, the other team the far
+// one, nobody takes it back, and after a basket the other team inbounds under it. The AI works in the
+// frame of the hoop being attacked (toFrame/fromFrame), so the half-court AI numbers work at both ends.
 import { makePlayer } from './player.js';
 import { createGame, gainPossession, updateClear, scoreBasket, isOut, outOfBounds, tickClock, resetClock, shotClockViolation } from './sim/teamRules.js';
 import { CHECK, assignSpots, defendSpot, decideWithBall, pickReleaseMeter, choosePassTarget, stealChance, blockChance, isExposed, interceptChance } from './sim/teamAI.js';
@@ -12,6 +15,7 @@ import { meterValue, greenHalf, METER, distanceToHoop, isThreePointer } from './
 import { COURT } from './courtDims.js';
 import { contestFor } from './sim/contest.js';
 import { LOW_GRAB, HIGH_GRAB } from './sim/rebound.js';
+import { toFrame, fromFrame, courtEndZ, MIRROR } from './sim/layout.js';
 import { lineup, aiShootSkill, shotKind, defenseScale, stripScale, tipScale, threeOpenness } from './sim/roles.js';
 
 // Both teams have the same lineup of roles (sim/roles.js). Your team wears white and orange, the
@@ -51,6 +55,15 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
   }
   for (let i = 0; i < n; i++) add(makePlayer(scene, { ...AWAY_COLOURS, ...roles[i].look }, { ratings: roles[i].ratings }), 1, i, false, `Opponent ${roles[i].short}`);
   for (const x of all) x.role = roles[x.slot];
+  /** the hoop a team attacks: on a full court your team the near one (0), the other team the far one (1) */
+  const hoopOf = (t) => (game.full ? t : 0);
+  for (const x of all) x.p.hoop = hoopOf(x.team);
+  /** world -> frame of hoop h, and back (frame: that hoop is the near hoop) */
+  const F = (p, h) => toFrame({ x: p.x, z: p.z }, h);
+  const W = (p, h) => fromFrame(p, h);
+  /** a facing angle in the frame of hoop h, in the world (the mirror is a half turn) */
+  const WF = (facing, h) => (h ? facing + Math.PI : facing);
+  let inboundNext = false; // full court: after a basket, inbound under it instead of a check at the top
   const R = (pl, k) => pl.p.ratings?.[k] ?? 80;
   const team = (t) => all.filter((x) => x.team === t);
   const manOf = (pl) => all.find((x) => x.team !== pl.team && x.slot === pl.slot); // matchups by slot
@@ -84,24 +97,65 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     const offense = team(off);
     const handler = off === 0 ? all[0] : offense[0];
     const others = offense.filter((x) => x !== handler);
+    const h = hoopOf(off); // everything below in the frame of the hoop the offense attacks
     const spots = assignSpots(others.map((x) => ({ x: x.slot === 1 ? -4 : 4, z: 0 })), CHECK);
-    place(handler, CHECK.x, CHECK.z, Math.PI);
-    others.forEach((x, i) => place(x, spots[i].x, spots[i].z, Math.PI));
+    const at = (pl, p, facing) => {
+      const w = W(p, h);
+      place(pl, w.x, w.z, WF(facing, h));
+    };
+    at(handler, CHECK, Math.PI);
+    others.forEach((x, i) => at(x, spots[i], Math.PI));
     for (const d of team(1 - off)) {
       const man = manOf(d);
-      const s = defendSpot(man.p.pos, man === handler, CHECK);
-      place(d, s.x, s.z, 0);
+      at(d, defendSpot(F(man.p.pos, h), man === handler, CHECK), 0);
     }
     handler.p.hasBall = true;
     handler.p.dribblePhase = 0;
     lastTouch = off;
-    ball.p = { x: CHECK.x, y: 1, z: CHECK.z };
+    const cw = W(CHECK, h);
+    ball.p = { x: cw.x, y: 1, z: cw.z };
     ball.v = { x: 0, y: 0, z: 0 };
     shot = null;
     pass = null;
     freeze = 0.9;
     holdTime = 0;
     hud.flash(off === 0 ? 'Your ball: check' : 'Their ball: check', 'info');
+    showScore();
+  }
+
+  /**
+   * Full court, after a basket: the team that was scored on inbounds under that hoop (their own
+   * baseline) and brings it up; the team that scored drops back on defense.
+   */
+  function setupInbound(off) {
+    game.offense = off;
+    const h = hoopOf(off);
+    const offense = team(off);
+    const handler = offense.find((x) => x.slot === 0) || offense[0];
+    const others = offense.filter((x) => x !== handler);
+    const base = MIRROR - COURT.baselineZ; // their own baseline, in their frame
+    const at = (pl, p, facing) => {
+      const w = W(p, h);
+      place(pl, w.x, w.z, WF(facing, h));
+    };
+    at(handler, { x: 1.2, z: base - 1.0 }, Math.PI);
+    others.forEach((x, i) => at(x, { x: i ? -3.5 : 3.5, z: base - 5 - i * 3 }, Math.PI));
+    // defenders back in their own half, picking up their men
+    for (const d of team(1 - off)) {
+      const man = manOf(d);
+      const s = defendSpot(F(man.p.pos, h), false, F(handler.p.pos, h));
+      at(d, { x: s.x, z: Math.min(s.z, COURT.halfLineZ + 2) }, 0);
+    }
+    handler.p.hasBall = true;
+    handler.p.dribblePhase = 0;
+    lastTouch = off;
+    ball.p = { x: handler.p.pos.x, y: 1, z: handler.p.pos.z };
+    ball.v = { x: 0, y: 0, z: 0 };
+    shot = null;
+    pass = null;
+    freeze = 0.6;
+    holdTime = 0;
+    hud.flash(off === 0 ? 'Your ball: bring it up' : 'Their ball', 'info');
     showScore();
   }
 
@@ -113,7 +167,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     const text = `${us}|${them}|${line}`;
     if (text !== scoreText) {
       scoreText = text;
-      hud.setTeamScore(us, them, `${mode === '2v2' ? '2v2 · make it, take it' : '3v3'} · to 21`, line);
+      hud.setTeamScore(us, them, `${mode === '2v2' ? '2v2 · make it, take it' : '3v3 · full court'} · to 21`, line);
     }
   }
 
@@ -231,9 +285,10 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
   // ----- AI -----
   function spotFor(pl) {
     const offBall = team(pl.team).filter((x) => !x.isYou && !x.p.hasBall);
-    const ballPos = ball.p;
-    const spots = assignSpots(offBall.map((x) => ({ x: x.p.pos.x, z: x.p.pos.z })), ballPos);
-    return spots[offBall.indexOf(pl)] || pl.p.pos;
+    const h = hoopOf(pl.team);
+    const spots = assignSpots(offBall.map((x) => F(x.p.pos, h)), F(ball.p, h));
+    const s = spots[offBall.indexOf(pl)];
+    return s ? W(s, h) : pl.p.pos;
   }
   /** nearest AI player of this team to the ball (the one who chases rebounds and loose balls) */
   function isChaser(pl) {
@@ -269,12 +324,12 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
         const mates = team(pl.team)
           .filter((x) => x !== pl)
           .map((x) => ({ index: all.indexOf(x), open: openness(x) }));
-        const d = decideWithBall({ pos: me.pos, holdTime, needsClear: game.needsClear && game.offense === pl.team, openness: openness(pl), mates, clock: game.clock, threeOpen: threeOpenness(R(pl, 'three')) });
+        const d = decideWithBall({ pos: F(me.pos, me.hoop), holdTime, needsClear: game.needsClear && game.offense === pl.team, openness: openness(pl), mates, clock: game.clock, threeOpen: threeOpenness(R(pl, 'three')) });
         ai.action = d.action;
         ai.mate = d.mate;
       }
       if (ai.action === 'shoot') {
-        ai.releaseAt = pickReleaseMeter(aiShootSkill(R(pl, shotKind(distanceToHoop(me.pos.x, me.pos.z), isThreePointer(me.pos.x, me.pos.z)))));
+        ai.releaseAt = pickReleaseMeter(aiShootSkill(R(pl, shotKind(distanceToHoop(me.pos.x, me.pos.z, me.hoop), isThreePointer(me.pos.x, me.pos.z, me.hoop)))));
         ai.action = null;
         out.shootDown = true;
         return out;
@@ -286,12 +341,12 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
         return out;
       }
       if (ai.action === 'clear') {
-        target = { x: me.pos.x * 0.6, z: CHECK.z + 0.3 };
+        target = W({ x: F(me.pos, me.hoop).x * 0.6, z: CHECK.z + 0.3 }, me.hoop);
       } else {
-        // drive at the rim, going around the nearest defender
+        // drive at the rim, going around the nearest defender (bringing it up the floor first on a full court)
         const def = nearestOpp(pl);
-        const side = def ? Math.sign(me.pos.x - def.p.pos.x) || 1 : 1;
-        target = { x: side * 0.9, z: COURT.hoopZ + 1.2 };
+        const side = def ? Math.sign(F(me.pos, me.hoop).x - F(def.p.pos, me.hoop).x) || 1 : 1;
+        target = W({ x: side * 0.9, z: COURT.hoopZ + 1.2 }, me.hoop);
         sprint = openness(pl) > 1.2;
         if (!me.move && Math.random() < dt * 0.4) out.crossover = true; // a bit of flair
       }
@@ -306,10 +361,13 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       }
       else if (resetIn <= 0 && !pass && isChaser(pl)) {
         const high = shot && ball.p.y > 2.4;
-        target = high ? { x: me.pos.x * 0.3, z: COURT.hoopZ + 1.6 } : { x: ball.p.x + ball.v.x * 0.25, z: ball.p.z + ball.v.z * 0.25 };
+        target = high ? W({ x: F(me.pos, shot.hoop).x * 0.3, z: COURT.hoopZ + 1.6 }, shot.hoop) : { x: ball.p.x + ball.v.x * 0.25, z: ball.p.z + ball.v.z * 0.25 };
         sprint = true;
       } else if (game.offense === pl.team) target = spotFor(pl);
-      else target = defendSpot(manOf(pl).p.pos, false, ball.p);
+      else {
+        const h = hoopOf(1 - pl.team); // the hoop this player defends
+        target = W(defendSpot(F(manOf(pl).p.pos, h), false, F(ball.p, h)), h);
+      }
       if (shot && shot.team !== pl.team && shot.age < 0.6 && flat(shot.by.p.pos, me.pos) < 2.4) out.handsUp = true;
       // jump for a rebound: a ball coming down overhead, close by (too high to grab standing)
       if (resetIn <= 0 && !pass && ball.v.y < 0 && ball.p.y > LOW_GRAB && ball.p.y < 2.9 && flat(ball.p, me.pos) < 1.2) out.jump = true;
@@ -324,17 +382,18 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       // defense: stay between your man and the hoop; reach for steals on the ball
       const man = manOf(pl);
       const onBall = man === holder;
-      target = defendSpot(man.p.pos, onBall, holder.p.pos);
+      const h = holder.p.hoop; // the hoop this player defends
+      target = W(defendSpot(F(man.p.pos, h), onBall, F(holder.p.pos, h)), h);
       sprint = flat(target, me.pos) > 2;
       // hands up on the ball when the handler rises to shoot or gets near the rim
       const near = flat(holder.p.pos, me.pos) < 2.4;
-      out.handsUp = onBall && near && (holder.p.charging || flat(holder.p.pos, { x: 0, z: COURT.hoopZ }) < 4.5);
+      out.handsUp = onBall && near && (holder.p.charging || distanceToHoop(holder.p.pos.x, holder.p.pos.z, h) < 4.5);
       const exposed = onBall && holder.p.move && isExposed(holder.p.pos, ball.p, me.pos);
       if (onBall && flat(holder.p.pos, me.pos) < 1.4 && Math.random() < dt * (exposed ? 3 : 0.45)) tryDefend(pl, holder);
     }
     if (target) {
       // AI players stay inside the lines
-      target = { x: Math.max(-COURT.halfWidth + 0.5, Math.min(COURT.halfWidth - 0.5, target.x)), z: Math.max(COURT.baselineZ + 0.5, Math.min(COURT.halfLineZ - 0.5, target.z)) };
+      target = { x: Math.max(-COURT.halfWidth + 0.5, Math.min(COURT.halfWidth - 0.5, target.x)), z: Math.max(COURT.baselineZ + 0.5, Math.min(courtEndZ() - 0.5, target.z)) };
       const dx = target.x - me.pos.x;
       const dz = target.z - me.pos.z;
       const d = Math.hypot(dx, dz);
@@ -353,7 +412,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
   function onEvent(pl, e) {
     if (e.type === 'shot') {
       lastTouch = pl.team;
-      shot = { team: pl.team, points: e.shot.points, by: pl, age: 0, blocked: false };
+      shot = { team: pl.team, points: e.shot.points, by: pl, age: 0, blocked: false, hoop: pl.p.hoop };
       pass = null;
       const fin = e.shot.kind; // 'layup' | 'dunk' | undefined (jump shot)
       const whose = pl.isYou ? 'Your' : `${pl.name}'s`;
@@ -379,13 +438,14 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       looseT = 0;
       for (const x of all) if (x !== pl) x.p.catchRange = PICKUP_RANGE;
       if (gainPossession(game, pl.team) === 'turnover') {
-        hud.flash(pl.team === 0 ? 'Your ball: take it back past the arc' : 'Their ball', pl.team === 0 ? 'good' : 'bad');
+        hud.flash(pl.team === 0 ? (game.needsClear ? 'Your ball: take it back past the arc' : 'Your ball') : 'Their ball', pl.team === 0 ? 'good' : 'bad');
       }
     }
   }
 
   function onBasket(e) {
     if (!shot || shot.blocked || resetIn > 0) return;
+    if ((e.hoop ?? 0) !== shot.hoop) return; // (through the other team's hoop: nothing)
     const s = shot;
     shot = null;
     const r = scoreBasket(game, s.team, s.points);
@@ -396,7 +456,10 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       if (r.winner != null) {
         hud.flash(r.winner === 0 ? `You win ${game.score[0]}–${game.score[1]}!` : `They win ${game.score[1]}–${game.score[0]}`, r.winner === 0 ? 'good' : 'bad');
         if (r.winner === 0) rumble(0.5, 1, 500);
-      } else resetIn = 1.3;
+      } else {
+        resetIn = 1.3;
+        inboundNext = game.full;
+      }
     } else if (r.reason === 'clear') {
       hud.flash('No basket: take it back first', 'bad');
       resetIn = 1.3;
@@ -430,14 +493,18 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     }
     if (resetIn > 0) {
       resetIn -= dt;
-      if (resetIn <= 0) setup(game.offense);
+      if (resetIn <= 0) {
+        if (inboundNext) setupInbound(game.offense);
+        else setup(game.offense);
+        inboundNext = false;
+      }
     }
     const holder = all.find((x) => x.p.hasBall) || null;
     if (holder !== lastHolder) {
       lastHolder = holder;
       holdTime = 0;
     } else holdTime += dt;
-    if (holder && freeze <= 0 && isOut(holder.p.pos.x, holder.p.pos.z)) callOut(holder);
+    if (holder && freeze <= 0 && isOut(holder.p.pos.x, holder.p.pos.z, game.full)) callOut(holder);
     if (holder && updateClear(game, holder.team, holder.p.pos.x, holder.p.pos.z)) {
       hud.flash(holder.team === 0 ? 'Taken back: your ball is live' : 'They took it back', 'info');
     }
@@ -522,7 +589,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       for (const e of ev) if (e.type === 'score') onBasket(e);
       if (shot && ev.some((e) => e.type === 'rim')) shot.rim = true;
       const hitFence = ev.some((e) => e.type === 'fence');
-      if (hitFence || (ball.p.y <= BALL_RADIUS + 0.03 && isOut(ball.p.x, ball.p.z))) callOut(null);
+      if (hitFence || (ball.p.y <= BALL_RADIUS + 0.03 && isOut(ball.p.x, ball.p.z, game.full))) callOut(null);
       // stuck somewhere: give it to the nearest player
       looseT = isResting(ball) ? looseT + dt : 0;
       if (looseT > 3 && resetIn <= 0) {

@@ -1,8 +1,11 @@
 // Builds the static world: court, hoop, fence, floodlights, city backdrop and sky.
+// Two layouts: the half court (Freestyle, 2v2) and the full court (3v3) = the half court plus its
+// mirror image across the half-court line (a second hoop, a longer fence). env.setFullCourt() switches.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { COURT, COURT_TEX_SIZE_M } from './courtDims.js';
 import { makeRng } from './rng.js';
+import { MIRROR } from './sim/layout.js';
 import {
   makeGroundTexture,
   makeCourtTextures,
@@ -93,28 +96,68 @@ export function buildEnvironment(scene) {
   );
   court.rotation.x = -Math.PI / 2;
   court.position.y = 0.01;
-  scene.add(court);
   env.courtMaterial = court.material;
+
+  // the two layouts: only one group is visible at a time
+  const halfGroup = new THREE.Group();
+  const fullGroup = new THREE.Group();
+  fullGroup.visible = false;
+  scene.add(halfGroup, fullGroup);
+  halfGroup.add(court);
+  // the far half of a full court: everything in it is the near half turned 180° about the
+  // half-court line (x -> -x, z -> MIRROR - z)
+  const farGroup = new THREE.Group();
+  farGroup.rotation.y = Math.PI;
+  farGroup.position.z = MIRROR;
+  fullGroup.add(farGroup);
+  // full court floor: the texture from the near baseline side up to the half-court line, twice
+  const half = COURT_TEX_SIZE_M / 2;
+  const cutLen = COURT.halfLineZ + half; // -half .. halfLineZ
+  const cutGeo = new THREE.PlaneGeometry(COURT_TEX_SIZE_M, cutLen);
+  const uv = cutGeo.attributes.uv;
+  const vMin = (half - COURT.halfLineZ) / COURT_TEX_SIZE_M; // v of the half-court line
+  for (let i = 0; i < uv.count; i++) uv.setY(i, vMin + uv.getY(i) * (1 - vMin));
+  for (const g of [fullGroup, farGroup]) {
+    const m = shadowy(new THREE.Mesh(cutGeo, court.material), false);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(0, 0.01, -half + cutLen / 2);
+    g.add(m);
+  }
 
   // concrete curb around the court slab
   const curbMat = new THREE.MeshStandardMaterial({ color: 0x77736c, roughness: 0.9 });
-  const half = COURT_TEX_SIZE_M / 2;
-  for (const [w, d, x, z] of [
-    [COURT_TEX_SIZE_M + 0.6, 0.3, 0, -half - 0.15],
-    [COURT_TEX_SIZE_M + 0.6, 0.3, 0, half + 0.15],
-    [0.3, COURT_TEX_SIZE_M, -half - 0.15, 0],
-    [0.3, COURT_TEX_SIZE_M, half + 0.15, 0],
-  ]) {
-    const curb = shadowy(new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, d), curbMat));
-    curb.position.set(x, 0.06, z);
-    scene.add(curb);
-  }
+  const addCurbs = (g, z0, z1) => {
+    const len = z1 - z0;
+    for (const [w, d, x, z] of [
+      [COURT_TEX_SIZE_M + 0.6, 0.3, 0, z0 - 0.15],
+      [COURT_TEX_SIZE_M + 0.6, 0.3, 0, z1 + 0.15],
+      [0.3, len, -half - 0.15, (z0 + z1) / 2],
+      [0.3, len, half + 0.15, (z0 + z1) / 2],
+    ]) {
+      const curb = shadowy(new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, d), curbMat));
+      curb.position.set(x, 0.06, z);
+      g.add(curb);
+    }
+  };
+  addCurbs(halfGroup, -half, half);
+  addCurbs(fullGroup, -half, MIRROR + half);
 
   // ---------- hoop ----------
   buildHoop(scene, env);
+  buildHoop(farGroup, {}); // the far hoop (full court)
 
   // ---------- fence ----------
-  buildFence(scene);
+  buildFence(halfGroup, COURT.fenceFrontZ);
+  buildFence(fullGroup, MIRROR - COURT.fenceBackZ);
+
+  // far floodlights (full court only, no shadows: the near four already cast them)
+  buildFloodlights(farGroup, { shadowLights: [], lampGlows: env.lampGlows }, [[-10.6, -8.5], [10.6, -8.5]], false);
+
+  /** switch between the half court and the full court */
+  env.setFullCourt = (on) => {
+    halfGroup.visible = !on;
+    fullGroup.visible = Boolean(on);
+  };
 
   // ---------- props ----------
   buildProps(scene);
@@ -223,7 +266,7 @@ function buildNet(scene) {
   return { mesh: net, rest: flat.map((p) => p.clone()), strands, rings };
 }
 
-function buildFence(scene) {
+function buildFence(scene, zf = COURT.fenceFrontZ) {
   const linkTex = makeChainLinkTexture();
   const H = COURT.fenceHeight;
   const meshMat = (len) => {
@@ -246,7 +289,6 @@ function buildFence(scene) {
 
   const fx = COURT.fenceX;
   const zb = COURT.fenceBackZ;
-  const zf = COURT.fenceFrontZ;
   // [x1, z1, x2, z2] segments; the front has a gap as an entrance
   const segments = [
     [-fx, zb, fx, zb],
@@ -328,18 +370,12 @@ function buildProps(scene) {
   scene.add(can);
 }
 
-function buildFloodlights(scene, env) {
+function buildFloodlights(scene, env, spots = [[-10.6, -8.5], [10.6, -8.5], [-10.6, 6.5], [10.6, 6.5]], shadows = true) {
   const glowTex = makeGlowTexture();
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x4a4e55, roughness: 0.6, metalness: 0.6 });
   const headMat = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.5, metalness: 0.5 });
   const lampMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff1d6, emissiveIntensity: 3 });
   const H = 9;
-  const spots = [
-    [-10.6, -8.5],
-    [10.6, -8.5],
-    [-10.6, 6.5],
-    [10.6, 6.5],
-  ];
   const target = new THREE.Object3D();
   target.position.set(0, 0, -1.5);
   scene.add(target);
@@ -378,7 +414,7 @@ function buildFloodlights(scene, env) {
     const spot = new THREE.SpotLight(0xffe9c8, 900, 0, 0.62, 0.55, 2);
     spot.position.copy(head.position);
     spot.target = target;
-    spot.castShadow = true;
+    spot.castShadow = shadows;
     spot.shadow.mapSize.set(2048, 2048);
     spot.shadow.camera.near = 2;
     spot.shadow.camera.far = 40;
@@ -387,7 +423,7 @@ function buildFloodlights(scene, env) {
     spot.shadow.radius = 4;
     spot.userData.index = i;
     scene.add(spot);
-    env.shadowLights.push(spot);
+    if (shadows) env.shadowLights.push(spot);
   });
 }
 

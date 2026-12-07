@@ -7,6 +7,7 @@ import { BALL_RADIUS, launchBall } from './sim/ballPhysics.js';
 import { METER, meterValue, planShot, isThreePointer, distanceToHoop } from './sim/shooting.js';
 import { greenScale, shotKind, speedScale, reboundBoost } from './sim/roles.js';
 import { FINISH, chooseFinish, finishChance, planLayup, planDunk, dunkSpot, layupSpot } from './sim/finish.js';
+import { toFrame, fromFrame, vecFrame, fenceFrontZ, layout, MIRROR } from './sim/layout.js';
 import { MOVES, moveBall, movePose, moveSpeedScale, classifyFlick } from './sim/moves.js';
 import { REB_JUMP_VEL, HIGH_GRAB, grabTop } from './sim/rebound.js';
 
@@ -51,6 +52,7 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
     handsUp: false, // hands up on defense (no ball): stronger contests, a bit slower
     reach: 0, // seconds left of a reach for a steal (animation)
     passAnim: 0, // seconds left of a two-hand pass (animation)
+    hoop: 0, // the hoop this player attacks: 0 = near, 1 = far (full-court 3v3; set by team.js)
     finish: null, // a layup or dunk in progress: {kind, phase: 'gather'|'air', t, from}
     rebJump: false, // in the air from the jump button (rebound / block): both arms up
     catchReady: false, // a pass is coming to this player: hands out (team games)
@@ -120,8 +122,10 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
     // stay inside the fence and out of the hoop pole
     const lim = COURT.fenceX - BODY_RADIUS;
     p.pos.x = THREE.MathUtils.clamp(p.pos.x, -lim, lim);
-    p.pos.z = THREE.MathUtils.clamp(p.pos.z, COURT.fenceBackZ + BODY_RADIUS, COURT.fenceFrontZ - BODY_RADIUS);
-    const poleZ = COURT.baselineZ - 1.0;
+    p.pos.z = THREE.MathUtils.clamp(p.pos.z, COURT.fenceBackZ + BODY_RADIUS, fenceFrontZ() - BODY_RADIUS);
+    // the far hoop's pole on a full court is the near one mirrored
+    const farPole = layout.full && p.pos.z > COURT.halfLineZ;
+    const poleZ = farPole ? MIRROR - (COURT.baselineZ - 1.0) : COURT.baselineZ - 1.0;
     const toPole = new THREE.Vector2(p.pos.x, p.pos.z - poleZ);
     if (toPole.length() < BODY_RADIUS + 0.15) {
       toPole.setLength(BODY_RADIUS + 0.15);
@@ -133,7 +137,8 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
     // face movement direction; face the hoop while shooting
     let targetFacing = p.facing;
     let turnRate = 12;
-    const towardRim = Math.atan2(0 - p.pos.x, COURT.hoopZ - p.pos.z);
+    const rimW = fromFrame({ x: 0, z: COURT.hoopZ }, p.hoop); // the rim you attack, in the world
+    const towardRim = Math.atan2(rimW.x - p.pos.x, rimW.z - p.pos.z);
     if ((planted || p.finish) && p.hasBall) targetFacing = towardRim;
     // (facing is held during a dribble move so its sideways burst doesn't spin the player)
     else if (speed > 0.4 && !p.move) targetFacing = Math.atan2(p.vel.x, p.vel.z);
@@ -165,12 +170,12 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
 
     // ----- shooting -----
     // your rating for a shot from here (three / mid-range / close) sets the green window
-    p.greenScale = p.ratings ? greenScale(p.ratings[shotKind(distanceToHoop(p.pos.x, p.pos.z), isThreePointer(p.pos.x, p.pos.z))]) : 1;
+    p.greenScale = p.ratings ? greenScale(p.ratings[shotKind(distanceToHoop(p.pos.x, p.pos.z, p.hoop), isThreePointer(p.pos.x, p.pos.z, p.hoop))]) : 1;
     if (p.hasBall && input.shootDown && !p.charging && p.jump === 0 && !p.finish) {
       p.move = null; // a shot cancels a dribble move
       // close to the rim: a layup or a dunk instead of a jump shot (no meter)
-      const dist = distanceToHoop(p.pos.x, p.pos.z);
-      const toR = { x: -p.pos.x / (dist || 1), z: (COURT.hoopZ - p.pos.z) / (dist || 1) };
+      const dist = distanceToHoop(p.pos.x, p.pos.z, p.hoop);
+      const toR = { x: (rimW.x - p.pos.x) / (dist || 1), z: (rimW.z - p.pos.z) / (dist || 1) };
       const kind = chooseFinish({ dist, towardRim: p.vel.x * toR.x + p.vel.z * toR.z, dunk: p.ratings?.dunk ?? 75 });
       if (kind) p.finish = { kind, phase: 'gather', t: 0, from: { x: p.pos.x, z: p.pos.z } };
       else {
@@ -309,8 +314,8 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
       p.jump = 0.001;
       rig.armR.hand.getWorldPosition(handWorld);
       const from = { x: ball.p.x, y: Math.max(ball.p.y, handWorld.y), z: ball.p.z };
-      const shot = planShot(from, m, { shooting: p.shooting, moving: p.sprintAtStart, contest: p.contest, greenScale: p.greenScale });
-      shot.points = isThreePointer(p.pos.x, p.pos.z) ? 3 : 2; // judged by the feet, not the ball
+      const shot = planShot(from, m, { shooting: p.shooting, moving: p.sprintAtStart, contest: p.contest, greenScale: p.greenScale, hoop: p.hoop });
+      shot.points = isThreePointer(p.pos.x, p.pos.z, p.hoop) ? 3 : 2; // judged by the feet, not the ball
       // (the ball leaves exactly on the planned line: no running momentum is added, so a green
       // release stays a make)
       if (shot.velocity) launchBall(ball, from, shot.velocity);
@@ -348,7 +353,7 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
       return;
     }
     if (f.phase === 'gather') {
-      const spot = f.kind === 'dunk' ? dunkSpot(p.pos) : layupSpot(p.pos);
+      const spot = fromFrame(f.kind === 'dunk' ? dunkSpot(toFrame(p.pos, p.hoop)) : layupSpot(toFrame(p.pos, p.hoop)), p.hoop);
       const dx = spot.x - p.pos.x;
       const dz = spot.z - p.pos.z;
       const d = Math.hypot(dx, dz);
@@ -361,7 +366,7 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
         p.jump = 0.001;
         // reach the take-off spot by the top of the jump
         const T = up / 9.81;
-        const spot2 = f.kind === 'dunk' ? dunkSpot(p.pos) : spot;
+        const spot2 = f.kind === 'dunk' ? fromFrame(dunkSpot(toFrame(p.pos, p.hoop)), p.hoop) : spot;
         const ex = spot2.x - p.pos.x;
         const ez = spot2.z - p.pos.z;
         const e = Math.hypot(ex, ez);
@@ -380,14 +385,14 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
     const chance = finishChance(f.kind, rating, p.contest);
     const made = Math.random() < chance;
     if (f.kind === 'dunk') {
-      const d = planDunk(p.pos, made);
-      ball.p = { ...d.pos };
-      ball.v = { ...d.vel };
+      const d = planDunk(toFrame(p.pos, p.hoop), made);
+      ball.p = { ...fromFrame(d.pos, p.hoop) };
+      ball.v = { ...vecFrame(d.vel, p.hoop) };
       ball.touchedRim = false;
       ball.touchedBoard = false;
     } else {
       const from = { x: ball.p.x, y: ball.p.y, z: ball.p.z };
-      launchBall(ball, from, planLayup(from, made).velocity);
+      launchBall(ball, from, vecFrame(planLayup(toFrame(from, p.hoop), made).velocity, p.hoop));
     }
     p.hasBall = false;
     p.pickupCooldown = 0.6;

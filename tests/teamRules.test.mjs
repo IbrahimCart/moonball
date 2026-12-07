@@ -32,8 +32,8 @@ test('first to 21 wins, and nothing counts after that', () => {
   assert.deepEqual(g.score, [22, 18]);
 });
 
-test('a turnover means the ball has to be taken back', () => {
-  const g = createGame('3v3');
+test('half court (2v2): a turnover means the ball has to be taken back', () => {
+  const g = createGame('2v2');
   assert.equal(gainPossession(g, 0), 'kept', 'offensive rebound keeps it');
   assert.equal(g.needsClear, false);
   assert.equal(gainPossession(g, 1), 'turnover');
@@ -74,7 +74,7 @@ test('out of bounds: past the sidelines, the baseline or the half-court line', a
 
 test('the team that touched it last loses it, and nobody has to take it back', async () => {
   const { outOfBounds } = await import('../src/sim/teamRules.js');
-  const g = createGame('3v3');
+  const g = createGame('2v2');
   gainPossession(g, 1); // their ball, still to be taken back
   assert.equal(outOfBounds(g, 1), 0);
   assert.equal(g.offense, 0);
@@ -82,10 +82,10 @@ test('the team that touched it last loses it, and nobody has to take it back', a
   assert.equal(outOfBounds(g, 1), 0, 'their touch again: still ours');
 });
 
-test('shot clock: 12 s, runs out once, resets on turnovers, baskets and outs', async () => {
+test('shot clock: 12 s on the half court, runs out once, resets on turnovers, baskets and outs', async () => {
   const { tickClock, shotClockViolation, outOfBounds, SHOT_CLOCK } = await import('../src/sim/teamRules.js');
   assert.equal(SHOT_CLOCK, 12);
-  const g = createGame('3v3');
+  const g = createGame('2v2');
   assert.equal(g.clock, 12);
   let ran = 0;
   for (let t = 0; t < 13; t += 0.1) if (tickClock(g, 0.1)) ran++;
@@ -97,9 +97,25 @@ test('shot clock: 12 s, runs out once, resets on turnovers, baskets and outs', a
   assert.equal(g.clock, 12, 'turnover');
   tickClock(g, 5);
   updateClear(g, 0, 0, 3.4);
-  scoreBasket(g, 0, 2);
+  scoreBasket(g, g.offense, 2);
   assert.equal(g.clock, 12, 'basket');
   tickClock(g, 5);
   outOfBounds(g, 1);
   assert.equal(g.clock, 12, 'out of bounds');
+});
+
+test('3v3 is full court: no taking it back, 24 s shot clock, out past the far baseline only', async () => {
+  const { isOut, FULL_SHOT_CLOCK } = await import('../src/sim/teamRules.js');
+  const { COURT } = await import('../src/courtDims.js');
+  const g = createGame('3v3');
+  assert.equal(g.full, true);
+  assert.equal(g.clock, FULL_SHOT_CLOCK);
+  assert.equal(gainPossession(g, 1), 'turnover');
+  assert.equal(g.needsClear, false, 'a defensive rebound goes straight the other way');
+  const r = scoreBasket(g, 1, 2);
+  assert.ok(r.counted);
+  assert.equal(g.clock, FULL_SHOT_CLOCK);
+  assert.equal(isOut(0, COURT.halfLineZ + 3, true), false, 'the other half is in');
+  assert.equal(isOut(0, 2 * COURT.halfLineZ - COURT.baselineZ + 0.1, true), true, 'past the far baseline');
+  assert.equal(createGame('2v2').full, false);
 });
