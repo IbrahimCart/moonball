@@ -98,7 +98,10 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
           p.facing = p.move.startFacing - p.move.from * 2 * Math.PI * smooth(p.move.t);
         }
         if (p.move.t >= m.burstAt) {
-          const env = Math.sin((Math.PI * (p.move.t - m.burstAt)) / (1 - m.burstAt));
+          // the explosive step only when you attack out of the move (stick held); a move with the
+          // stick let go stays in place (no drifting sideways)
+          const drive = Math.min(1, Math.hypot(input.forward, input.right) / 0.5);
+          const env = Math.sin((Math.PI * (p.move.t - m.burstAt)) / (1 - m.burstAt)) * drive;
           if (m.burstDir === 'forward') {
             wish.x += Math.sin(p.facing) * m.burst * env;
             wish.z += Math.cos(p.facing) * m.burst * env;
@@ -145,6 +148,12 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
       // defense: square to your man, side-step and backpedal
       targetFacing = Math.atan2(p.faceTarget.x - p.pos.x, p.faceTarget.z - p.pos.z);
       turnRate = 14;
+    }
+    // with the ball and the stick let go (after a dribble move, or stopping): square up to the rim
+    // straight away, while the last of the speed bleeds off
+    else if (p.faceRim && !p.move && p.hasBall && Math.hypot(input.forward, input.right) < 0.2) {
+      targetFacing = towardRim;
+      turnRate = 11;
     }
     // (facing is held during a dribble move so its sideways burst doesn't spin the player)
     else if (speed > 0.4 && !p.move) targetFacing = Math.atan2(p.vel.x, p.vel.z);

@@ -631,6 +631,20 @@ Answers: 2v2 stays half-court. Add layups and dunks. Both teams have the same li
   - The script now waits for the follow camera to swing back after a full-court basket.
 - **Not tested:** how it feels to play. This is tuning of the code-made animation, not motion capture.
 
+## 2026-12-07: Fourth feedback round (steps 4s–4w, one branch each)
+Prompt (summary): no steal animation (reaching, playing the passing lane); no way to set a screen (hold B / circle); no box-out for rebounds when a shot goes up; jump shots still look stiff; dribble moves don't face the rim when done and sometimes drift side to side.
+
+### 4s: Dribble moves finish in place, facing the rim (branch `step-4s-move-finish`)
+- **Cause:** every move added its explosive side/forward step even with the stick let go, so a standing crossover slid you 0.3–0.5 m sideways. Squaring up to the rim only started once you'd nearly stopped.
+- **Change:**
+  - The burst out of a move only happens when you hold the stick (attacking out of it); a move with the stick let go stays in place.
+  - With the ball and the stick let go, you turn to face the rim straight away (turn rate 11, was 7 after stopping).
+- **Tested:** Electron (`tests/smoke/move-finish-check.js`): six moves from a standstill, starting 50° off the rim.
+  - **Drift:** 0.29–0.54 m before, 0.00 m after.
+  - **Facing:** 0° off the rim 0.6 s after each move, both before and after.
+  - `npm test` 155/155.
+- **Not tested:** with a controller in a real game.
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).
