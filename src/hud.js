@@ -11,6 +11,12 @@ export function makeHud() {
   const toast = document.getElementById('toast');
   const contestEl = document.getElementById('contest');
   const clockEl = document.getElementById('shotclock');
+  const box = document.getElementById('teambox');
+  const pop = box.querySelector('.pop');
+  const usEl = box.querySelector('.us');
+  const themEl = box.querySelector('.them');
+  const rulesEl = box.querySelector('.rules');
+  let popTimer = 0;
   let clockShown = '';
   let contestTimer = 0;
 
@@ -25,12 +31,33 @@ export function makeHud() {
   const v = new THREE.Vector3();
 
   return {
+    /** Freestyle: points and makes at the top right (and no team box) */
     setScore(points, made, attempts) {
+      score.className = '';
+      box.className = '';
+      pop.className = 'pop';
+      popTimer = 0;
       score.innerHTML = `<b>${points}</b><span>PTS</span><small>${made}/${attempts} FG</small>`;
     },
-    /** team games: us – them, the game's rules and whose ball it is */
-    setTeamScore(us, them, rules, line) {
-      score.innerHTML = `<b>${us}<i>–</i>${them}</b><span>YOU · THEM</span><small>${rules}</small><small>${line}</small>`;
+    /**
+     * Team games: the box at the bottom right. `offense` (0 = your team) gets the dot; `note` is a
+     * line under the box (the rules, "take it back", the winner).
+     */
+    setTeamScore(us, them, offense, note) {
+      score.className = 'off';
+      box.className = 'on';
+      usEl.querySelector('b').textContent = String(us);
+      themEl.querySelector('b').textContent = String(them);
+      usEl.classList.toggle('ball', offense === 0);
+      themEl.classList.toggle('ball', offense === 1);
+      rulesEl.textContent = note;
+    },
+    /** Pop-up above the score box: whose ball it is now (0 = yours) and why. */
+    possession(team, why = '') {
+      pop.querySelector('b').textContent = team === 0 ? 'Your ball' : 'Opponent ball';
+      pop.querySelector('small').textContent = why;
+      pop.className = `pop on ${team === 0 ? 'us' : 'them'}`;
+      popTimer = 2.8;
     },
     /** @param value meter value or null to hide; @param anchor world position to sit next to */
     setMeter(value, anchor, camera, contest = 0, scale = 1) {
@@ -71,7 +98,7 @@ export function makeHud() {
       if (text === clockShown) return;
       clockShown = text;
       clockEl.textContent = text;
-      clockEl.className = sec == null ? '' : sec <= 5 ? 'on low' : 'on';
+      clockEl.className = sec != null && sec <= 5 ? 'clock low' : 'clock';
     },
     flash(text, kind = '') {
       toast.textContent = text;
@@ -82,6 +109,10 @@ export function makeHud() {
       if (contestTimer > 0) {
         contestTimer -= dt;
         if (contestTimer <= 0) contestEl.className = '';
+      }
+      if (popTimer > 0) {
+        popTimer -= dt;
+        if (popTimer <= 0) pop.className = pop.className.replace(' on', '');
       }
       if (toastTimer > 0) {
         toastTimer -= dt;

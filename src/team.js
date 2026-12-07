@@ -35,7 +35,7 @@ const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  * @param o.mode    '2v2' | '3v3'
  * @param o.you     your player (from makePlayer)
  * @param o.ball    the ball state (sim/ballPhysics.js)
- * @param o.hud     HUD (flash, setTeamScore)
+ * @param o.hud     HUD (flash, setTeamScore, possession)
  * @param o.rumble  (weak, strong, ms) controller rumble
  * @param o.onOver  called a few seconds after someone reaches 21
  * @param o.youRole which role of the lineup you play (0 = Player 1); teammates take the others
@@ -86,6 +86,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
   let holdTime = 0;
   let scoreText = '';
   let lastTouch = 0; // team that touched the ball last (out of bounds goes against them)
+  let looseWhy = ''; // why the ball is loose (steal, tip, block): said when someone picks it up
   const counts = { tips: [0, 0], steals: [0, 0], blocks: [0, 0], outs: [0, 0] }; // per team (for checks and a future box score)
 
   function place(pl, x, z, facing) {
@@ -124,7 +125,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     pass = null;
     freeze = 0.9;
     holdTime = 0;
-    hud.flash(off === 0 ? 'Your ball: check' : 'Their ball: check', 'info');
+    hud.possession(off, 'Check ball');
     showScore();
   }
 
@@ -240,13 +241,13 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
 
   function showScore() {
     const [us, them] = game.score;
-    let line;
-    if (game.winner != null) line = game.winner === 0 ? 'You win!' : 'They win';
-    else line = `${game.offense === 0 ? 'Your' : 'Their'} ball${game.needsClear ? ' · take it back' : ''}`;
-    const text = `${us}|${them}|${line}`;
+    let note = `${mode === '2v2' ? '2v2 · make it, take it' : '3v3 · full court'} · to 21`;
+    if (game.winner != null) note = game.winner === 0 ? 'You win!' : 'They win';
+    else if (game.needsClear) note = `${game.offense === 0 ? 'Take it back' : 'They have to take it back'} past the arc`;
+    const text = `${us}|${them}|${game.offense}|${note}`;
     if (text !== scoreText) {
       scoreText = text;
-      hud.setTeamScore(us, them, `${mode === '2v2' ? '2v2 · make it, take it' : '3v3 · full court'} · to 21`, line);
+      hud.setTeamScore(us, them, game.winner == null ? game.offense : -1, note);
     }
   }
 
@@ -313,6 +314,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
         ball.v = { x: tx * 1.6, y: 1.6, z: tz * 1.6 };
         pass = null;
         counts.tips[pl.team]++;
+        looseWhy = 'Tipped pass';
         lastTouch = pl.team;
         hud.flash(mine ? `Tipped by ${pl.name}!` : `${pl.name} tips the pass`, mine ? 'good' : 'bad');
         rumble(0.3, 0.5, 140);
@@ -325,6 +327,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       if (Math.random() < blockChance({ dist: d, height: ball.p.y, age: shot.age }) * defenseScale(R(pl, 'defense'))) {
         shot.blocked = true;
         counts.blocks[pl.team]++;
+        looseWhy = 'Blocked shot';
         lastTouch = pl.team;
         const ax = ball.p.x - pl.p.pos.x;
         const az = ball.p.z - pl.p.pos.z;
@@ -350,6 +353,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       shot = null;
       pass = null;
       counts.steals[pl.team]++;
+      looseWhy = 'Steal';
       lastTouch = pl.team;
       pl.ai.stealCd = 0.8;
       hud.flash(mine ? `Steal by ${pl.name}!` : `${pl.name} steals it`, mine ? 'good' : 'bad');
@@ -556,15 +560,17 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     } else if (e.type === 'pickup') {
       // offensive rebound off the rim: a fresh shot clock
       if (shot && shot.rim && shot.team === pl.team) resetClock(game);
+      const wasShot = Boolean(shot);
+      const wasPass = Boolean(pass) && pass.to !== pl;
       ballFree = false;
       lastTouch = pl.team;
       pass = null;
       shot = null;
       looseT = 0;
       for (const x of all) if (x !== pl) x.p.catchRange = PICKUP_RANGE;
-      if (gainPossession(game, pl.team) === 'turnover') {
-        hud.flash(pl.team === 0 ? (game.needsClear ? 'Your ball: take it back past the arc' : 'Your ball') : 'Their ball', pl.team === 0 ? 'good' : 'bad');
-      }
+      const why = looseWhy || (wasShot ? 'Rebound' : wasPass ? 'Interception' : 'Loose ball');
+      looseWhy = '';
+      if (gainPossession(game, pl.team) === 'turnover') hud.possession(pl.team, `${why}${game.needsClear ? ' · take it back' : ''}`);
     }
   }
 
@@ -582,9 +588,12 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
         hud.flash(r.winner === 0 ? `You win ${game.score[0]}–${game.score[1]}!` : `They win ${game.score[1]}–${game.score[0]}`, r.winner === 0 ? 'good' : 'bad');
         if (r.winner === 0) rumble(0.5, 1, 500);
         sound.whistle('long');
-      } else deadBall('basket', s.hoop);
+      } else {
+        hud.possession(game.offense, game.makeItTakeIt ? 'Make it, take it' : 'After the basket');
+        deadBall('basket', s.hoop);
+      }
     } else if (r.reason === 'clear') {
-      hud.flash('No basket: take it back first', 'bad');
+      hud.possession(game.offense, 'No basket: not taken back');
       deadBall('top');
     }
     showScore();
@@ -600,7 +609,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     shot = null;
     pass = null;
     counts.outs[loser]++;
-    hud.flash(`Out of bounds${stepper ? (stepper.isYou ? ': you stepped out' : `: ${stepper.name} stepped out`) : ''} · ${next === 0 ? 'your' : 'their'} ball`, next === 0 ? 'good' : 'bad');
+    hud.possession(next, `Out of bounds${stepper ? (stepper.isYou ? ': you stepped out' : `: ${stepper.name} stepped out`) : ''}`);
     deadBall('out', 0, at);
     // stepped out with it: the ball drops where they stood
     if (stepper) {
@@ -628,7 +637,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     } else holdTime += dt;
     if (holder && freeze <= 0 && isOut(holder.p.pos.x, holder.p.pos.z, game.full)) callOut(holder);
     if (holder && updateClear(game, holder.team, holder.p.pos.x, holder.p.pos.z)) {
-      hud.flash(holder.team === 0 ? 'Taken back: your ball is live' : 'They took it back', 'info');
+      hud.possession(holder.team, 'Taken back: live');
     }
     if (shot) shot.age += dt;
     // shot clock: runs while the offense has the ball or it's loose; stops while a shot is up
@@ -636,7 +645,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     if (freeze <= 0 && !dead && game.winner == null && !shotUp && tickClock(game, dt)) {
       const next = shotClockViolation(game);
       const at = holder ? { x: holder.p.pos.x, z: holder.p.pos.z } : { x: ball.p.x, z: ball.p.z };
-      hud.flash(`Shot clock violation · ${next === 0 ? 'your' : 'their'} ball`, next === 0 ? 'good' : 'bad');
+      hud.possession(next, 'Shot clock violation');
       deadBall('violation', 0, at);
     }
     hud.setShotClock(game.winner == null ? game.clock : null);

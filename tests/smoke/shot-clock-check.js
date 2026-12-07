@@ -12,9 +12,9 @@
   setTimeout(() => log.push(`after ~3 s of play: clock shows ${clock()} (game ${t.game.clock.toFixed(1)})`), 900 + 3000);
   let seen = false;
   const watch = setInterval(() => {
-    if (!seen && /Shot clock violation/.test(document.getElementById('toast').textContent)) {
+    if (!seen && /Shot clock violation/.test(document.querySelector('#teambox .pop').textContent)) {
       seen = true;
-      log.push(`violation: "${document.getElementById('toast').textContent}", offense=${t.game.offense}, clock reset to ${t.game.clock.toFixed(0)}`);
+      log.push(`violation: "${document.querySelector('#teambox .pop').textContent}", offense=${t.game.offense}, clock reset to ${t.game.clock.toFixed(0)}`);
     }
   }, 20);
   setTimeout(() => {

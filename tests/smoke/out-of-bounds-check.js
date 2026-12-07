@@ -10,7 +10,7 @@
   inp.active = true;
   const me = g.player;
   const log = [];
-  const toast = () => document.getElementById('toast').textContent;
+  const toast = () => document.querySelector('#teambox .pop').textContent; // the possession pop-up
   setTimeout(() => {
     t.players.forEach((x, i) => {
       if (!x.isYou) x.p.placeAt(i % 2 ? -6 : -3, 6);
