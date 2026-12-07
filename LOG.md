@@ -728,6 +728,12 @@ Prompt (summary): no steal animation (reaching, playing the passing lane); no wa
   - Electron: `out-of-bounds-check` and `shot-clock-check` now read the pop-up; `team-check` 3v3 and 2v2 ran.
 - **Not tested:** how it looks at very small window sizes.
 
+### 4za: A marker under you (branch )
+- **Owner's ask:** a small indicator under your player so you don't lose yourself when players are close together.
+- **Change:** in 2v2 and 3v3, a bright yellow ring on the floor under you with a small arrow at the front showing where you face ( in ; unlit, drawn over the court lines, hidden in Freestyle).
+- **Tested:** Electron screenshot with all six players bunched within about 2 m: the ring is clearly visible under you (#23).
+- **Not tested:** the arrow from a camera that sees your front (in the check you faced away from the camera).
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).

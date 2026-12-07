@@ -60,6 +60,28 @@ const YOU_LOOK = { suit: 0xf1f0ea, accent: 0xd4521c, visor: 0xd8a640, number: 7 
 const player = makePlayer(scene, YOU_LOOK, { shooting: 0.55 });
 player.placeAt(0, 2.5);
 
+// ----- "you" marker (team games): a glowing ring on the floor under your player with a small arrow
+// at the front, so you can find yourself when players bunch up. Not lit, drawn over the court lines.
+const youMarker = new THREE.Group();
+{
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.53, 48), mat);
+  const arrowShape = new THREE.Shape();
+  arrowShape.moveTo(0, 0.86);
+  arrowShape.lineTo(-0.17, 0.6);
+  arrowShape.lineTo(0.17, 0.6);
+  arrowShape.closePath();
+  const arrow = new THREE.Mesh(new THREE.ShapeGeometry(arrowShape), mat);
+  for (const m of [ring, arrow]) {
+    m.rotation.x = -Math.PI / 2; // flat on the floor
+    m.renderOrder = 2;
+    youMarker.add(m);
+  }
+  arrow.rotation.z = Math.PI; // so the arrow points along +z (facing 0, the player's front)
+  youMarker.visible = false;
+  scene.add(youMarker);
+}
+
 // ----- Freestyle ball machine (by the baseline, right of the key) -----
 const machine = makeBallMachine(scene, 2.6, -6.0);
 
@@ -438,6 +460,12 @@ renderer.setAnimationLoop((timestamp) => {
     }
   }
   onEvents(events);
+  // your marker: on the floor under you in team games, turned to where you face
+  youMarker.visible = Boolean(teamGame);
+  if (teamGame) {
+    youMarker.position.set(player.pos.x, 0.015, player.pos.z);
+    youMarker.rotation.y = player.facing;
+  }
 
   // spin the ball mesh with its motion
   ballMesh.position.set(ball.p.x, ball.p.y, ball.p.z);
