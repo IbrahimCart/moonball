@@ -18,17 +18,20 @@ export function meterValue(holdSeconds) {
 /** How much a full contest shrinks the green zone (0.75 = down to a quarter of its open size). */
 export const CONTEST_SHRINK = 0.75;
 
-/** Half-width of the green zone for a contest of 0 (open) .. 1 (smothered). The meter draws this. */
-export function greenHalf(contest = 0) {
-  return METER.perfectHalf * (1 - CONTEST_SHRINK * Math.max(0, Math.min(1, contest)));
+/**
+ * Half-width of the green zone for a contest of 0 (open) .. 1 (smothered). The meter draws this.
+ * scale = the shooter's rating for this shot (sim/roles.js greenScale; 1 = average).
+ */
+export function greenHalf(contest = 0, scale = 1) {
+  return METER.perfectHalf * scale * (1 - CONTEST_SHRINK * Math.max(0, Math.min(1, contest)));
 }
 
 /** Grades a release (against the green the contest left). error < 0 means early (short), > 0 late (long). */
-export function gradeRelease(value, contest = 0) {
+export function gradeRelease(value, contest = 0, scale = 1) {
   const error = value - METER.sweet;
   const a = Math.abs(error);
   let grade;
-  if (a <= greenHalf(contest)) grade = 'perfect';
+  if (a <= greenHalf(contest, scale)) grade = 'perfect';
   else if (a <= METER.goodHalf) grade = 'good';
   else grade = error < 0 ? 'early' : 'late';
   return { error, grade };
@@ -87,9 +90,9 @@ function gaussian(rng) {
  * The contest shrinks the green zone (greenHalf). A release inside the green you see always goes
  * in, contested or not. Outside it, timing, skill, moving and the contest all spread the shot.
  */
-export function planShot(from, meter, { shooting = 0.5, moving = false, contest = 0, rng = Math.random } = {}) {
+export function planShot(from, meter, { shooting = 0.5, moving = false, contest = 0, greenScale = 1, rng = Math.random } = {}) {
   const c = Math.max(0, Math.min(1, contest));
-  const { error, grade } = gradeRelease(meter, c);
+  const { error, grade } = gradeRelease(meter, c, greenScale);
   const dist = distanceToHoop(from.x, from.z);
   const skill = 1.25 - shooting * 0.5; // 1.0 at average, smaller is better
 
@@ -98,7 +101,7 @@ export function planShot(from, meter, { shooting = 0.5, moving = false, contest 
   let lateral = 0;
   if (grade !== 'perfect') {
     // (green = dead centre: depth and lateral stay 0)
-    const beyond = Math.sign(error) * (Math.abs(error) - greenHalf(c));
+    const beyond = Math.sign(error) * (Math.abs(error) - greenHalf(c, greenScale));
     // Short misses hit the front rim quickly, while long ones get help from the back rim and board,
     // so late errors are scaled up more than early ones to keep both sides of the meter equally fair.
     const sideScale = error < 0 ? 0.55 : 1.6;
@@ -120,5 +123,5 @@ export function planShot(from, meter, { shooting = 0.5, moving = false, contest 
   };
   const angle = shotAngle(dist);
   const velocity = solveLaunch(from, target, angle);
-  return { grade, error, target, angle, velocity, contest: c, green: greenHalf(c), points: isThreePointer(from.x, from.z) ? 3 : 2 };
+  return { grade, error, target, angle, velocity, contest: c, green: greenHalf(c, greenScale), greenScale, points: isThreePointer(from.x, from.z) ? 3 : 2 };
 }

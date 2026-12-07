@@ -535,6 +535,31 @@ Claude created the **private** repo `IbrahimCart/streetball-moonshot` with the G
   - Electron, 45 s of AI play: loose-ball grabs at 0.5, 2.1 and 2.0 m. `team-check` still has no double holders.
 - **Not tested:** with a real controller, and how the timing feels in a real game.
 
+## 2026-12-07: Third feedback round (steps 4n–4q, one branch each)
+Prompt (summary): 3v3 should be full court (no take-back). After choosing 2v2 or 3v3, pick Player 1, 2 or 3, each a role with its own ratings. 3v3: point guard (high shooting, playmaking, dribbling; mediocre finishing and defense), lockdown defender (very good defense, 75–80 three, bad playmaking, decent dunking), center (decently fast but slowest on the team, high rebounding and finishing, same shooting as the lockdown, good defense). 2v2: a taller shooting guard (a bit less from three, very high mid-range, good defense, decent finishing) and the same center. Movement looks slow and stiff: make it look like a real basketball player.
+Answers: 2v2 stays half-court. Add layups and dunks. Both teams have the same lineup. Rework the movement in code (no downloaded animations).
+
+### 4n: Roles, ratings and "pick your player" (branch `step-4n-roles`)
+- **Change:**
+  - **Pick screen:** after choosing 2v2 or 3v3, a "Pick your player" screen shows the lineup with rating bars. 3v3 is point guard, lockdown, center; 2v2 is shooting guard, center. You play the role you pick, your AI teammates take the others, and the other team has the same lineup. Matchups are role on role.
+  - **Ratings** (`src/sim/roles.js`): three, mid, finish, dunk, playmaking, dribble, defense, rebound, speed. Each role has its own body (height, build), visor and number.
+  - **What each rating does:**
+    - **Shooting:** your rating for the shot you're taking (three, mid-range, or close) sets the green window size. The meter draws it, so 92 is about 1.2× and 77 about 0.95× an average green.
+    - **Speed:** run and sprint speed.
+    - **Defense:** steals, blocks, tips and contest strength.
+    - **Dribble:** how hard you are to strip.
+    - **Playmaking:** how hard your passes are to tip.
+    - **Rebound:** jump height and reach.
+    - **AI:** release accuracy follows the rating, and weaker shooters wait for more room before taking a three.
+  - **Freestyle** goes back to your own astronaut (#7) with average ratings.
+  - Dunk and finishing are used by layups and dunks (4o).
+- **Tested:**
+  - `npm test` 144/144 (new: `tests/roles.test.mjs`: lineups, the brief's ratings, green window, scales, contest strength).
+  - Electron: a screenshot of the 3v3 pick screen. Clicking the Center started a game as #33 (body height 1.10). Teammates were PG and LOCK; opponents PG, LOCK and C.
+  - Electron: `green-check` 5/5 open and 5/5 guarded. `team-check` had no double holders.
+- **Seen, not fixed yet:** the AI rarely scores. In 60 s it took 3 forced, 95%-contested shots. To be tuned with layups and dunks (4o).
+- **Not tested:** with a controller on the pick screen.
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).

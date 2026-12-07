@@ -33,7 +33,7 @@ export function makeHud() {
       score.innerHTML = `<b>${us}<i>–</i>${them}</b><span>YOU · THEM</span><small>${rules}</small><small>${line}</small>`;
     },
     /** @param value meter value or null to hide; @param anchor world position to sit next to */
-    setMeter(value, anchor, camera, contest = 0) {
+    setMeter(value, anchor, camera, contest = 0, scale = 1) {
       if (value == null) {
         meter.classList.remove('on');
         return;
@@ -41,7 +41,7 @@ export function makeHud() {
       meter.classList.add('on');
       fill.style.height = pct(Math.min(value, METER.max));
       // the contest shrinks the green zone (what you see is what counts)
-      const gh = greenHalf(contest);
+      const gh = greenHalf(contest, scale);
       zone.style.bottom = pct(METER.sweet - gh);
       zone.style.height = pct(gh * 2);
       const inGreen = Math.abs(value - METER.sweet) <= gh;

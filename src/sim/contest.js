@@ -14,7 +14,7 @@ export const CONTEST = Object.freeze({
   max: 0.95,
 });
 
-/** One defender's contest. d = {x, z, handsUp, facing (radians, 0 = +z), airborne} */
+/** One defender's contest. d = {x, z, handsUp, facing (radians, 0 = +z), airborne, strength (defense rating scale, 1 = average)} */
 export function defenderContest(shooter, d) {
   const dx = shooter.x - d.x;
   const dz = shooter.z - d.z;
@@ -26,7 +26,7 @@ export function defenderContest(shooter, d) {
   const faceK = 0.55 + 0.45 * clamp01(face);
   let c = close * (d.handsUp ? 1 : CONTEST.handsDown) * faceK;
   if (d.handsUp && d.airborne) c += CONTEST.jump * close;
-  return clamp01(c);
+  return clamp01(c * (d.strength ?? 1));
 }
 
 /** Contest on a shooter at {x, z} from a list of defenders. */

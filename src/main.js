@@ -4,6 +4,7 @@
 // hand camera, graphics, game camera, gameplay).
 import * as THREE from 'three';
 import { makeMenu } from './menu.js';
+import { makePick } from './pick.js';
 import { makeTeamGame } from './team.js';
 import { makeBallMachine } from './ballMachine.js';
 import { makeHandMode, listCameras } from './handMode.js';
@@ -51,7 +52,8 @@ ballMesh.castShadow = true;
 scene.add(ballMesh);
 
 // ----- player -----
-const player = makePlayer(scene, { suit: 0xf1f0ea, accent: 0xd4521c, visor: 0xd8a640, number: 7 }, { shooting: 0.55 });
+const YOU_LOOK = { suit: 0xf1f0ea, accent: 0xd4521c, visor: 0xd8a640, number: 7 }; // Freestyle (team games use your role's look)
+const player = makePlayer(scene, YOU_LOOK, { shooting: 0.55 });
 player.placeAt(0, 2.5);
 
 // ----- Freestyle ball machine (by the baseline, right of the key) -----
@@ -62,15 +64,17 @@ let mode = null; // null = in the menu
 let wasShootHeld = false;
 let wasHandShoot = false;
 const menu = makeMenu({
-  onStart: (m) => startMode(m),
+  // 2v2 / 3v3: pick your player first
+  onStart: (m) => (isTeamMode(m) ? pick.open(m) : startMode(m)),
   onAction: (a) => {
     if (a === 'settings') settingsUI.open();
     if (a === 'resume') resumeGame();
   },
 });
+const pick = makePick({ onPick: (m, role) => startMode(m, role), onBack: () => menu.open() });
 let teamGame = null; // the running 2v2 / 3v3 game, if any
 const isTeamMode = (m) => m === '2v2' || m === '3v3';
-function startMode(m) {
+function startMode(m, youRole = 0) {
   mode = m;
   pausedMode = null;
   menu.close();
@@ -81,8 +85,9 @@ function startMode(m) {
   }
   machine.root.visible = m === 'freestyle';
   if (isTeamMode(m)) {
-    teamGame = makeTeamGame({ scene, mode: m, you: player, ball, hud, rumble, onOver: () => openMenu({ over: true }) });
+    teamGame = makeTeamGame({ scene, mode: m, you: player, ball, hud, rumble, youRole, onOver: () => openMenu({ over: true }) });
   } else {
+    player.setLook(YOU_LOOK, null); // back to your own astronaut, average ratings
     player.placeAt(0, 2.5);
     player.hasBall = true;
     pendingShot = null;
@@ -355,6 +360,7 @@ renderer.setAnimationLoop((timestamp) => {
   if (scripted.active && !mode && !teamGame) startMode('freestyle'); // automated checks skip the menu
   const inMenu = !mode;
   if (inSettings) settingsUI.update(pad);
+  else if (pick.isOpen) pick.update(keys, pad);
   else if (inMenu) {
     if (canResume() && (pressedK('menu') || pad?.menu || pad?.start || pad?.back)) resumeGame();
     else menu.update(keys, pad);
@@ -431,7 +437,7 @@ renderer.setAnimationLoop((timestamp) => {
 
   rig.update(dt, player.pos, ball.p);
   anchor.set(player.pos.x, 1.6, player.pos.z);
-  hud.setMeter(settings.gameplay.showMeter ? player.meter() : null, anchor, rig.camera, player.contest);
+  hud.setMeter(settings.gameplay.showMeter ? player.meter() : null, anchor, rig.camera, player.contest, player.greenScale);
   hud.update(dt);
 
   renderer.render(scene, rig.camera);

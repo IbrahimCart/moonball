@@ -80,13 +80,14 @@ export function defendSpot(man, onBall, ball) {
  * @param s.rng         () => 0..1
  * @returns {{action:'clear'|'shoot'|'pass'|'drive', mate?:number}}
  */
-export function decideWithBall({ pos, holdTime, needsClear, openness, mates = [], clock = 12, rng = Math.random }) {
+export function decideWithBall({ pos, holdTime, needsClear, openness, mates = [], clock = 12, threeOpen = 2.2, rng = Math.random }) {
   if (needsClear && !isThreePointer(pos.x, pos.z) && clock > 3) return { action: 'clear' };
   const d = distanceToHoop(pos.x, pos.z);
   if (clock < 2.5) return { action: 'shoot' }; // beat the shot clock
   const best = mates.reduce((a, m) => (!a || m.open > a.open ? m : a), null);
   if (d < 1.9 && openness > 0.6) return { action: 'shoot' };
-  if (d < 7.4 && openness > 2.2 && holdTime > 0.5) return { action: 'shoot' };
+  // threes need room (more for weaker shooters); mid-range a little less
+  if (d < 7.4 && openness > (isThreePointer(pos.x, pos.z) ? threeOpen : 2.2) && holdTime > 0.5) return { action: 'shoot' };
   if (d < 4.6 && openness > 1.4 && holdTime > 0.7) return { action: 'shoot' };
   if (best && holdTime > 1.2 && best.open > openness + 0.8 && rng() < 0.55) return { action: 'pass', mate: best.index };
   if (holdTime > 4.5) {

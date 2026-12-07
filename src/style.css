@@ -342,3 +342,46 @@ html, body {
 #menu button[hidden] { display: none; }
 #menu button.resume { border-color: rgba(125, 255, 159, 0.45); }
 #menu button.resume b { color: #7dff9f; }
+
+/* pick your player (2v2 / 3v3) */
+#pick {
+  position: fixed;
+  inset: 0;
+  display: none;
+  place-items: center;
+  background: radial-gradient(ellipse at center, rgba(8, 10, 20, 0.6), rgba(4, 5, 10, 0.9));
+}
+#pick.on { display: grid; }
+#pick .panel { width: min(980px, calc(100vw - 32px)); display: grid; gap: 10px; }
+#pick h1 { margin: 0; font-size: 36px; font-weight: 900; line-height: 1; text-shadow: 0 3px 14px rgba(0, 0, 0, 0.8); }
+#pick h1 span { color: #ffb35c; }
+#pick .sub { margin: 0 0 6px; opacity: 0.7; letter-spacing: 0.15em; text-transform: uppercase; font-size: 12px; }
+#pick .roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+#pick .roles button {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  text-align: left;
+  padding: 14px 16px;
+  color: #f4efe6;
+  background: rgba(20, 22, 32, 0.85);
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  cursor: pointer;
+  font: inherit;
+}
+#pick .roles button.sel { border-color: #ffb35c; background: rgba(48, 38, 26, 0.92); }
+#pick .head { display: grid; gap: 2px; }
+#pick .num { font-size: 11px; letter-spacing: 0.15em; text-transform: uppercase; color: #ffb35c; }
+#pick .head b { font-size: 21px; font-weight: 800; }
+#pick .roles small { font-size: 12px; opacity: 0.75; min-height: 2.6em; }
+#pick .ratings { display: grid; gap: 4px; }
+#pick .rating { display: grid; grid-template-columns: 92px 1fr 26px; gap: 8px; align-items: center; font-size: 12px; }
+#pick .rating i { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+#pick .rating em { display: block; height: 100%; border-radius: 3px; }
+#pick .rating em.hi { background: #7dff9f; }
+#pick .rating em.mid { background: #ffd15c; }
+#pick .rating em.lo { background: #ff8a5c; }
+#pick .rating .val { text-align: right; font-weight: 700; }
+#pick .keys { margin: 4px 0 0; font-size: 11px; opacity: 0.55; }
+#pick button.back { justify-self: start; padding: 8px 16px; color: #f4efe6; background: rgba(20, 22, 32, 0.82); border: 2px solid rgba(255, 255, 255, 0.14); border-radius: 8px; cursor: pointer; font: inherit; }
