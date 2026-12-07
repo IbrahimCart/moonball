@@ -114,19 +114,27 @@ export function makeAnimator(rig) {
     let stagger = (s.hasBall ? (s.hand > 0 ? 0.09 : -0.09) : 0.05) * idle; // + = left foot forward
     width = lerp(width, 0.17, chargeW);
     stagger = lerp(stagger, -0.06, chargeW); // right foot forward to shoot
+    if (s.screen || s.boxOut) {
+      width = s.boxOut ? 0.27 : 0.24; // screen / box-out: feet wide and square
+      stagger = 0;
+    }
 
     // hip drop (metres, local units): athletic crouch + moves + shot dip + landing + braking
     let drop = ramp([[0, s.hasBall ? 0.13 : 0.1], [2, 0.1], [4.6, 0.12], [7, 0.125]], speed);
     if (mv) drop += mv.crouch * 0.2 * mw;
     if (s.charging) {
       const t = s.chargeTime;
-      const dip = t < 0.15 ? smooth(t / 0.15) : 1 - 0.8 * smooth(clamp01((t - 0.15) / 0.3));
-      drop = lerp(drop, 0.05 + dip * 0.14, chargeW);
+      // load: sink fast, then drive up through the legs to leave the floor at 0.36 s
+      const dip = t < 0.2 ? smooth(t / 0.2) : 1 - smooth(clamp01((t - 0.2) / 0.16));
+      drop = lerp(drop, 0.03 + dip * 0.18, chargeW);
     }
     if (airborne) drop = lerp(drop, 0.02, s.rebound || s.finish ? 1 : shotW); // legs extend in the air
     if (s.finish && !s.finish.air) drop += 0.12; // gather: sink into the last step before take-off
     drop += st.land * 0.16;
     drop += clamp(-accF * 0.01, 0, 0.06) * clamp01(speed / 2); // braking
+    if (s.screen) drop += 0.07; // screen: sit down into it
+    if (s.boxOut) drop += 0.11; // box-out: low, hips back into your man
+    if (!s.hasBall && s.reach > 0) drop += 0.14 * Math.sin(Math.PI * Math.min(1, s.reach * 1.1)); // steal lunge: get low
     drop = sp.drop.step(drop, dt);
     anim.drop = drop;
     // vertical bob: lowest at mid-stance of each foot; a light bounce on the toes when standing
@@ -191,6 +199,10 @@ export function makeAnimator(rig) {
     pitch += clamp(accF * 0.03, -0.22, 0.25);
     if (mv) pitch += (mv.crouch * 0.35 + mv.pitch) * mw;
     pitch = lerp(pitch, airborne ? -0.04 : 0.06, shotW);
+    // steal lunge: bend at the waist and stay low through the swipe
+    const reachEnv = !s.hasBall && s.reach > 0 ? Math.sin(Math.PI * Math.min(1, s.reach * 1.1)) : 0;
+    pitch += 0.42 * reachEnv;
+    if (s.boxOut) pitch += 0.12; // box-out: chest up a bit forward, bottom back
     pitch = sp.pitch.step(pitch, dt);
     let roll = clamp(accR * 0.03, -0.3, 0.3) * (1 - shotW);
     if (mv) roll += -s.moveFrom * mv.lean * mw;
@@ -246,7 +258,22 @@ export function makeAnimator(rig) {
       if (!s.hasBall && s.rebound) a = mix(a, { rx: -3.0, rz: 0.12, ex: -0.1, wx: 0.3 }, 1);
       // a two-hand pass just made, or hands out for a pass on its way
       if (!s.hasBall && s.twoHands) a = mix(a, { rx: -1.35, rz: 0.12, ex: -0.45, wx: 0.1 }, 1);
-      if (!s.hasBall && s.reach > 0 && isRight) a = mix(a, { rx: -1.45, rz: 0.05, ex: -0.1, wx: 0.2 }, s.reach);
+      // screen: forearms crossed in front of the chest, elbows in
+      if (s.screen) a = mix(a, { rx: -0.45, rz: -0.28, ex: -2.0, wx: 0 }, 1);
+      // box-out: arms out wide, elbows bent, hands up to feel for your man and grab the ball
+      if (s.boxOut) a = mix(a, { rx: -0.55, rz: 1.1, ex: -1.25, wx: 0.2 }, 1);
+      // playing the passing lane: the arm on the ball's side out in the lane, palm up to the pass
+      if (!s.hasBall && s.deny && !s.handsUp && isRight === s.deny > 0) a = mix(a, { rx: -1.2, rz: 0.85, ex: -0.25, wx: 0.25 }, 1);
+      // steal: the near arm stabs out at the ball then swipes down and across; the other arm goes back
+      if (!s.hasBall && s.reach > 0) {
+        const t = s.reach;
+        const env = Math.sin(Math.PI * Math.min(1, t * 1.1));
+        const reachArm = isRight === (s.reachSide ?? 1) > 0;
+        const pose = reachArm
+          ? { rx: -1.5 + 0.75 * t, rz: 0.3 - 0.65 * t, ex: -0.12, wx: 0.35 }
+          : { rx: 0.45, rz: 0.35, ex: -0.7, wx: 0 };
+        a = mix(a, pose, env);
+      }
       // dribble moves
       if (mv) {
         const isFrom = isRight === s.moveFrom > 0;
@@ -254,10 +281,15 @@ export function makeAnimator(rig) {
         a = mix(a, { rx: m.rx, rz: m.rz, ex: m.ex, wx: 0 }, mw);
       }
       // jump shot: set point, then follow-through (shooting hand is the right)
+      // (by meter: gather at the chest in the dip, lift to the set point above the forehead with the
+      // elbow under the ball as you rise, then start to extend just before the green at the top)
       const t = clamp01(s.meter ?? 0);
-      const set = isRight
-        ? { rx: -1.5 - 1.1 * t, rz: 0.05, ex: -1.75 + 0.6 * t, wx: -1.0 }
-        : { rx: -1.4 - 0.95 * t, rz: -0.15, ex: -1.6 + 0.3 * t, wx: 0 };
+      // (upper arm angle rx + elbow ex = forearm angle: the set point has the forearm straight up)
+      const chest = isRight ? { rx: -0.3, rz: 0.15, ex: -2.15, wx: -0.5 } : { rx: -0.3, rz: -0.05, ex: -2.05, wx: 0 };
+      const setPt = isRight ? { rx: -2.0, rz: 0.08, ex: -1.15, wx: -1.1 } : { rx: -1.85, rz: -0.3, ex: -1.3, wx: 0.1 };
+      const ready = isRight ? { rx: -2.3, rz: 0.04, ex: -0.75, wx: -0.9 } : { rx: -1.95, rz: -0.28, ex: -1.15, wx: 0.1 };
+      const set =
+        t < 0.2 ? chest : t < 0.62 ? mix(chest, setPt, smooth((t - 0.2) / 0.42)) : mix(setPt, ready, smooth(clamp01((t - 0.62) / 0.2)));
       const thru = isRight ? { rx: -2.9, rz: 0, ex: -0.1, wx: 1.2 } : { rx: -2.0, rz: 0.45, ex: -0.5, wx: 0.3 };
       if (s.charging) a = mix(a, set, chargeW);
       else if (follow > 0 && st.followTime < 1.2) a = mix(a, thru, follow);

@@ -4,7 +4,7 @@ import { COURT } from './courtDims.js';
 import { makeAstronaut } from './astronaut.js';
 import { makeAnimator } from './animator.js';
 import { BALL_RADIUS, launchBall } from './sim/ballPhysics.js';
-import { METER, meterValue, planShot, isThreePointer, distanceToHoop } from './sim/shooting.js';
+import { METER, SHOT_JUMP, meterValue, planShot, isThreePointer, distanceToHoop } from './sim/shooting.js';
 import { greenScale, shotKind, speedScale, reboundBoost } from './sim/roles.js';
 import { FINISH, chooseFinish, finishChance, planLayup, planDunk, dunkSpot, layupSpot } from './sim/finish.js';
 import { toFrame, fromFrame, vecFrame, fenceFrontZ, layout, MIRROR } from './sim/layout.js';
@@ -15,6 +15,7 @@ const JOG = 5.2; // m/s
 const SPRINT = 7.8;
 const ACCEL = 24; // m/s² (quick first step and cuts)
 const PICKUP_RANGE = 0.85;
+export const REACH_TIME = 0.42; // a steal lunge: step, swipe, recover
 const BODY_RADIUS = 0.35;
 // speed boost when you keep running straight out of a dribble move
 const BOOST_SPEED = 0.35; // +35% top speed at full boost
@@ -50,7 +51,12 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
     catchRange: PICKUP_RANGE, // widened briefly for passes from the ball machine
     faceRim: true, // turn to face the rim when standing still (Settings > Gameplay)
     handsUp: false, // hands up on defense (no ball): stronger contests, a bit slower
-    reach: 0, // seconds left of a reach for a steal (animation)
+    reach: 0, // seconds left of a reach for a steal (animation; REACH_TIME long)
+    reachSide: 1, // which arm reaches: 1 = right, -1 = left (the side the ball is on)
+    screening: false, // setting a screen: planted, wide, arms crossed (team games; set by team.js)
+    boxOut: false, // boxing out for a rebound: low, wide, arms out, back into your man (team games)
+    screenedT: 0, // seconds left of being hung up on a screen (slowed)
+    deny: 0, // off-ball defense: arm out in the passing lane on this side (1 right, -1 left, 0 none)
     passAnim: 0, // seconds left of a two-hand pass (animation)
     hoop: 0, // the hoop this player attacks: 0 = near, 1 = far (full-court 3v3; set by team.js)
     faceTarget: null, // {x,z} to stay facing while moving without the ball (defense: slide, don't turn and run; set by team.js)
@@ -79,7 +85,7 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
       p.jump = 0.001;
       p.rebJump = true;
     }
-    const planted = p.charging || p.jump > 0 || Boolean(p.finish);
+    const planted = p.charging || p.jump > 0 || Boolean(p.finish) || p.screening;
     p.handsUp = !p.hasBall && (Boolean(input.handsUp) || p.rebJump); // also in the air (jump to block with hands up)
     let wish = new THREE.Vector3();
     if (!planted) {
@@ -87,6 +93,9 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
       const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
       wish.addScaledVector(fwd, input.forward).addScaledVector(right, input.right);
       if (wish.lengthSq() > 1) wish.normalize();
+      // caught on a screen: you have to fight round it
+      if (p.screenedT > 0) wish.multiplyScalar(0.3);
+      if (p.boxOut) wish.multiplyScalar(0.45); // short, strong steps while boxing out
       wish.multiplyScalar((input.sprint ? SPRINT : JOG) * (p.ratings ? speedScale(p.ratings.speed) : 1) * (1 + BOOST_SPEED * p.boost) * (p.handsUp ? 0.8 : 1));
       if (p.move) {
         // dribble move: slow down to sell it, then burst (sideways or forward)
@@ -98,7 +107,10 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
           p.facing = p.move.startFacing - p.move.from * 2 * Math.PI * smooth(p.move.t);
         }
         if (p.move.t >= m.burstAt) {
-          const env = Math.sin((Math.PI * (p.move.t - m.burstAt)) / (1 - m.burstAt));
+          // the explosive step only when you attack out of the move (stick held); a move with the
+          // stick let go stays in place (no drifting sideways)
+          const drive = Math.min(1, Math.hypot(input.forward, input.right) / 0.5);
+          const env = Math.sin((Math.PI * (p.move.t - m.burstAt)) / (1 - m.burstAt)) * drive;
           if (m.burstDir === 'forward') {
             wish.x += Math.sin(p.facing) * m.burst * env;
             wish.z += Math.cos(p.facing) * m.burst * env;
@@ -112,6 +124,7 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
       }
     }
     p.boost = Math.max(0, p.boost - dt / BOOST_TIME);
+    p.screenedT = Math.max(0, p.screenedT - dt);
     // layup / dunk: the steps and the jump carry you to the rim (no stick control)
     if (p.finish) stepFinish(dt);
     const dv = p.finish ? new THREE.Vector3() : wish.sub(p.vel);
@@ -142,9 +155,15 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
     const towardRim = Math.atan2(rimW.x - p.pos.x, rimW.z - p.pos.z);
     if ((planted || p.finish) && p.hasBall) targetFacing = towardRim;
     else if (p.faceTarget && !p.hasBall) {
-      // defense: square to your man, side-step and backpedal
+      // defense: square to your man, side-step and backpedal (boxing out: face the rim)
       targetFacing = Math.atan2(p.faceTarget.x - p.pos.x, p.faceTarget.z - p.pos.z);
       turnRate = 14;
+    }
+    // with the ball and the stick let go (after a dribble move, or stopping): square up to the rim
+    // straight away, while the last of the speed bleeds off
+    else if (p.faceRim && !p.move && p.hasBall && Math.hypot(input.forward, input.right) < 0.2) {
+      targetFacing = towardRim;
+      turnRate = 11;
     }
     // (facing is held during a dribble move so its sideways burst doesn't spin the player)
     else if (speed > 0.4 && !p.move) targetFacing = Math.atan2(p.vel.x, p.vel.z);
@@ -187,6 +206,7 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
       else {
         p.charging = true;
         p.chargeTime = 0;
+        p.shotJumped = false;
         p.sprintAtStart = speed > JOG + 0.5;
       }
     }
@@ -197,6 +217,12 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
       else {
         p.chargeTime += dt;
         if (meterValue(p.chargeTime) >= METER.max) releasedNow = true;
+        // the rise: off the floor after the dip, so the top of the jump meets the green
+        if (!p.shotJumped && p.chargeTime >= SHOT_JUMP.takeoff && p.jump === 0) {
+          p.shotJumped = true;
+          p.jumpVel = SHOT_JUMP.vel;
+          p.jump = 0.001;
+        }
       }
     }
 
@@ -230,8 +256,12 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
       jump: p.jump,
       handsUp: p.handsUp && !p.hasBall,
       rebound: p.rebJump && p.jump > 0,
+      screen: p.screening && !p.hasBall,
+      boxOut: p.boxOut && !p.hasBall && p.jump === 0,
       finish: p.finish ? { kind: p.finish.kind, air: p.finish.phase === 'air', done: Boolean(p.finish.released), t: p.finish.t } : null,
-      reach: p.reach > 0 ? Math.min(1, p.reach / 0.12) : 0,
+      reach: p.reach > 0 ? 1 - p.reach / REACH_TIME : 0, // progress of the lunge, 0..1
+      reachSide: p.reachSide,
+      deny: p.hasBall ? 0 : p.deny,
       twoHands: !p.hasBall && (p.passAnim > 0 || p.catchReady),
     });
     p.reach = Math.max(0, p.reach - dt);
@@ -256,12 +286,12 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
           if (p.jumpVel <= 0.25 && !p.finish.released) releaseFinish(events);
         }
       } else if (p.charging) {
-        // ball rises from chest to above the head as the meter fills
-        const t = Math.min(1, meterValue(p.chargeTime));
-        const fwd = 0.28 - t * 0.12;
-        ball.p.x = p.pos.x + Math.sin(p.facing) * fwd;
-        ball.p.z = p.pos.z + Math.cos(p.facing) * fwd;
-        ball.p.y = (1.35 - anim.drop + t * 1.0) * rig.height + p.jump; // follows the dip and rise
+        // the ball sits in the shooting hand (posed by the animator): gathered at the chest in the
+        // dip, then carried up to the set point above the forehead as you rise
+        rig.armR.hand.getWorldPosition(handWorld);
+        ball.p.x = handWorld.x + Math.sin(p.facing) * 0.07;
+        ball.p.z = handWorld.z + Math.cos(p.facing) * 0.07;
+        ball.p.y = handWorld.y + BALL_RADIUS * 0.75;
       } else {
         // dribble: the ball stays under the dribbling hand (its real position after posing), touches
         // the palm at the top of each bounce, and is pushed slightly ahead when running
@@ -316,8 +346,11 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
       const m = meterValue(Math.max(0, p.chargeTime - (input.shootUp ? input.shootLag || 0 : 0)));
       p.charging = false;
       p.justReleased = true; // the animator starts the follow-through next frame
-      p.jumpVel = 3.0; // ~0.45 m jump
-      p.jump = 0.001;
+      // already in the air: the jump carries on; let go before the rise: a quick hop (a set shot)
+      if (p.jump === 0 && !p.shotJumped) {
+        p.jumpVel = 2.2;
+        p.jump = 0.001;
+      }
       rig.armR.hand.getWorldPosition(handWorld);
       const from = { x: ball.p.x, y: Math.max(ball.p.y, handWorld.y), z: ball.p.z };
       const shot = planShot(from, m, { shooting: p.shooting, moving: p.sprintAtStart, contest: p.contest, greenScale: p.greenScale, hoop: p.hoop });

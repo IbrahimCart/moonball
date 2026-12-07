@@ -42,11 +42,16 @@ export function isOut(x, z, full = false) {
   return Math.abs(x) > COURT.halfWidth || z < COURT.baselineZ || z > (full ? FAR_BASELINE_Z : COURT.halfLineZ);
 }
 
-/** The ball went out (or its holder stepped out); `lastTouch` team loses it. Returns the team with the ball. */
+/**
+ * The ball went out (or its holder stepped out); `lastTouch` team loses it and the other team
+ * inbounds it where it went out. On a half court, if that changed teams, the new offense has to take
+ * it back past the arc (like any turnover); if it stayed with them, they don't. Returns the team with the ball.
+ */
 export function outOfBounds(g, lastTouch) {
   if (g.winner != null) return g.offense;
+  const changed = g.offense !== 1 - lastTouch;
   g.offense = 1 - lastTouch;
-  g.needsClear = false; // checked at the top, behind the arc
+  g.needsClear = !g.full && changed;
   g.clock = g.shotClock;
   return g.offense;
 }
@@ -103,7 +108,7 @@ export function tickClock(g, dt) {
   return g.clock === 0;
 }
 
-/** Shot clock violation: the other team's ball, checked at the top. Returns the team with the ball. */
+/** Shot clock violation: the other team's ball, inbounded from the top (half court) or the sideline. Returns the team with the ball. */
 export function shotClockViolation(g) {
   g.offense = 1 - g.offense;
   g.needsClear = false;

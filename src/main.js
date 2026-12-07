@@ -20,6 +20,7 @@ import { makeBallTexture } from './textures.js';
 import { makeKeyboard } from './input.js';
 import { makePlayer } from './player.js';
 import { makeHud } from './hud.js';
+import { makeSound } from './sound.js';
 import { readPad, pickPad } from './sim/gamepad.js';
 import { keyLabel, padLabel } from './sim/settingsCore.js';
 import { createBall, stepBall, isResting, BALL_RADIUS } from './sim/ballPhysics.js';
@@ -42,6 +43,7 @@ const env = buildEnvironment(scene);
 const rig = makeCameraRig(renderer);
 const fps = makeFpsMeter(fpsEl);
 const hud = makeHud();
+const sound = makeSound(); // whistle (made in code with Web Audio)
 const keys = makeKeyboard();
 
 // ----- ball -----
@@ -57,6 +59,28 @@ scene.add(ballMesh);
 const YOU_LOOK = { suit: 0xf1f0ea, accent: 0xd4521c, visor: 0xd8a640, number: 7 }; // Freestyle (team games use your role's look)
 const player = makePlayer(scene, YOU_LOOK, { shooting: 0.55 });
 player.placeAt(0, 2.5);
+
+// ----- "you" marker (team games): a glowing ring on the floor under your player with a small arrow
+// at the front, so you can find yourself when players bunch up. Not lit, drawn over the court lines.
+const youMarker = new THREE.Group();
+{
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.53, 48), mat);
+  const arrowShape = new THREE.Shape();
+  arrowShape.moveTo(0, 0.86);
+  arrowShape.lineTo(-0.17, 0.6);
+  arrowShape.lineTo(0.17, 0.6);
+  arrowShape.closePath();
+  const arrow = new THREE.Mesh(new THREE.ShapeGeometry(arrowShape), mat);
+  for (const m of [ring, arrow]) {
+    m.rotation.x = -Math.PI / 2; // flat on the floor
+    m.renderOrder = 2;
+    youMarker.add(m);
+  }
+  arrow.rotation.z = Math.PI; // so the arrow points along +z (facing 0, the player's front)
+  youMarker.visible = false;
+  scene.add(youMarker);
+}
 
 // ----- Freestyle ball machine (by the baseline, right of the key) -----
 const machine = makeBallMachine(scene, 2.6, -6.0);
@@ -93,7 +117,7 @@ function startMode(m, youRole = 0) {
   player.hoop = 0; // your team always attacks the near hoop
   player.faceTarget = null;
   if (isTeamMode(m)) {
-    teamGame = makeTeamGame({ scene, mode: m, you: player, ball, hud, rumble, youRole, onOver: () => openMenu({ over: true }) });
+    teamGame = makeTeamGame({ scene, mode: m, you: player, ball, hud, rumble, youRole, sound, onOver: () => openMenu({ over: true }) });
   } else {
     player.setLook(YOU_LOOK, null); // back to your own astronaut, average ratings
     player.placeAt(0, 2.5);
@@ -166,7 +190,7 @@ function keyboardHelp() {
       `hold ${L(k.shoot)} to shoot (no ball: steal)`,
       `${L(k.pass)} pass / call for the ball`,
       `${L(k.teammate1)}${mode === '3v3' ? `/${L(k.teammate2)}` : ''} pass to / call teammate`,
-      `${L(k.steal)} steal / block`,
+      `${L(k.steal)} steal / block (hold: screen on offense, box out on a shot)`,
       `${L(k.jump)} jump (rebound)`,
       `hold ${L(k.flickUp)} hands up (defense)`,
       `${L(k.flickUp)}${L(k.flickLeft)}${L(k.flickDown)}${L(k.flickRight)} dribble moves`,
@@ -190,7 +214,7 @@ function keyboardHelp() {
 function padHelp() {
   const p = settings.controls.pad;
   if (isTeamMode(mode)) {
-    return `Left stick move · ${padLabel(p.sprint)} sprint · hold ${padLabel(p.shoot)} to shoot (no ball: steal) · ${padLabel(p.pass)} pass / call for the ball · ${padLabel(p.steal)} steal / block · ${padLabel(p.jump)} jump (rebound) · hold right stick up = hands up · flick right stick for moves · ${padLabel(p.menu)} menu · ${padLabel(p.cameraView)} camera`;
+    return `Left stick move · ${padLabel(p.sprint)} sprint · hold ${padLabel(p.shoot)} to shoot (no ball: steal) · ${padLabel(p.pass)} pass / call for the ball · ${padLabel(p.steal)} steal / block (hold: screen on offense, box out on a shot) · ${padLabel(p.jump)} jump (rebound) · hold right stick up = hands up · flick right stick for moves · ${padLabel(p.menu)} menu · ${padLabel(p.cameraView)} camera`;
   }
   return `Left stick move · ${padLabel(p.sprint)} sprint · hold ${padLabel(p.shoot)} to shoot · flick right stick for moves · ${padLabel(p.crossover)} crossover · ${padLabel(p.behindBack)} behind the back · ${padLabel(p.pass)} ball machine · ${padLabel(p.menu)} menu · ${padLabel(p.cameraView)} camera`;
 }
@@ -402,6 +426,7 @@ renderer.setAnimationLoop((timestamp) => {
           pass: pressedK('pass') || Boolean(pad?.pass) || Boolean(hand?.pass),
           // steal: its own key/button, or the shoot button when you don't have the ball (X / □, like 2K)
           steal: pressedK('steal') || Boolean(pad?.steal) || (isTeamMode(mode) && !player.hasBall && (Boolean(pad?.shootPressed) || pressedK('shoot'))),
+          screen: downK('steal') || Boolean(pad?.stealHeld), // held: set a screen when a teammate has the ball
           jump: pressedK('jump') || Boolean(pad?.jump), // rebound / block jump, without the ball
           handsUp: downK('flickUp') || Boolean(pad?.handsUp), // held, without the ball
           mate1: pressedK('teammate1'),
@@ -435,6 +460,12 @@ renderer.setAnimationLoop((timestamp) => {
     }
   }
   onEvents(events);
+  // your marker: on the floor under you in team games, turned to where you face
+  youMarker.visible = Boolean(teamGame);
+  if (teamGame) {
+    youMarker.position.set(player.pos.x, 0.015, player.pos.z);
+    youMarker.rotation.y = player.facing;
+  }
 
   // spin the ball mesh with its motion
   ballMesh.position.set(ball.p.x, ball.p.y, ball.p.z);

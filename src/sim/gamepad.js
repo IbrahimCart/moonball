@@ -8,7 +8,7 @@
 //   Right stick flick . dribble move, chosen by flick direction and ball hand (moves.js classifyFlick)
 //   LB ................ crossover · RB ... behind the back
 //   A ................. pass / call for the ball (team games), ball machine (Freestyle), select in menus
-//   B ................. steal / block (team games)
+//   B ................. steal / block (team games); hold on offense without the ball = set a screen
 //   Y ................. jump for a rebound / block (without the ball; △ on PlayStation)
 //   Right stick held up without the ball: hands up (team games)
 //   Menu (three lines)  pause / main menu
@@ -125,6 +125,7 @@ export function readPad(pad, prev = null, { binds = DEFAULT_PAD_BINDS, deadzone 
     camera: edge('view'),
     pass: edge('a'),
     steal: edge('steal'),
+    stealHeld: held.steal, // held on offense without the ball: set a screen (team games)
     jump: edge('jump'), // Y / triangle: jump for a rebound or a block (without the ball)
     menu: edge('menu'),
     hands: edge('hands'),
