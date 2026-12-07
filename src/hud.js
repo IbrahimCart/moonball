@@ -9,6 +9,8 @@ export function makeHud() {
   const zone = meter.querySelector('.zone');
   const good = meter.querySelector('.good');
   const toast = document.getElementById('toast');
+  const contestEl = document.getElementById('contest');
+  let contestTimer = 0;
 
   // place the green and white zones on the meter (bottom = 0, top = METER.max)
   const pct = (v) => `${(v / METER.max) * 100}%`;
@@ -43,12 +45,30 @@ export function makeHud() {
       const y = (-v.y * 0.5 + 0.5) * window.innerHeight;
       meter.style.transform = `translate(${Math.round(x + 46)}px, ${Math.round(y - 60)}px)`;
     },
+    /**
+     * Contest banner at the top after every shot in a team game.
+     * @param pct     0..100
+     * @param who     "Your shot", "Teammate 1's shot", ...
+     * @param ourShot true if your team shot (a big contest is bad news), false if you defended
+     */
+    showContest(pct, who, ourShot) {
+      const level = pct >= 60 ? 'heavy' : pct >= 25 ? 'some' : 'open';
+      const word = level === 'heavy' ? 'Heavily contested' : level === 'some' ? 'Contested' : 'Open';
+      contestEl.innerHTML = `<small>${who}</small><b>${word} · ${pct}%</b>`;
+      const good = ourShot ? level !== 'heavy' : level !== 'open';
+      contestEl.className = `on ${good ? 'good' : 'bad'}`;
+      contestTimer = 2.2;
+    },
     flash(text, kind = '') {
       toast.textContent = text;
       toast.className = `on ${kind}`;
       toastTimer = 1.6;
     },
     update(dt) {
+      if (contestTimer > 0) {
+        contestTimer -= dt;
+        if (contestTimer <= 0) contestEl.className = '';
+      }
       if (toastTimer > 0) {
         toastTimer -= dt;
         if (toastTimer <= 0) toast.className = '';

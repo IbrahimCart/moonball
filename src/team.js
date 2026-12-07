@@ -10,6 +10,7 @@ import { stepBall, isResting, launchBall } from './sim/ballPhysics.js';
 import { planPass } from './sim/pass.js';
 import { meterValue } from './sim/shooting.js';
 import { COURT } from './courtDims.js';
+import { contestFor } from './sim/contest.js';
 
 // your teammates wear your colours; the other team wears navy and blue. Each has its own visor,
 // number and body size so they're easy to tell apart.
@@ -262,6 +263,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
         sprint = true;
       } else if (game.offense === pl.team) target = spotFor(pl);
       else target = defendSpot(manOf(pl).p.pos, false, ball.p);
+      if (shot && shot.team !== pl.team && shot.age < 0.6 && flat(shot.by.p.pos, me.pos) < 2.4) out.handsUp = true;
       // block a shot that was just released nearby
       if (shot && shot.team !== pl.team && shot.age < 0.35 && flat(ball.p, me.pos) < 1.2 && Math.random() < dt * 8) tryDefend(pl, null);
     } else if (holder.team === pl.team) {
@@ -272,6 +274,9 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       const onBall = man === holder;
       target = defendSpot(man.p.pos, onBall, holder.p.pos);
       sprint = flat(target, me.pos) > 2;
+      // hands up on the ball when the handler rises to shoot or gets near the rim
+      const near = flat(holder.p.pos, me.pos) < 2.4;
+      out.handsUp = onBall && near && (holder.p.charging || flat(holder.p.pos, { x: 0, z: COURT.hoopZ }) < 4.5);
       if (onBall && flat(holder.p.pos, me.pos) < 1.3 && Math.random() < dt * 0.45) tryDefend(pl, holder);
     }
     if (target) {
@@ -294,6 +299,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     if (e.type === 'shot') {
       shot = { team: pl.team, points: e.shot.points, by: pl, age: 0, blocked: false };
       pass = null;
+      hud.showContest(Math.round((e.shot.contest || 0) * 100), pl.isYou ? 'Your shot' : pl.team === 0 ? `${pl.name}'s shot` : `${pl.name}'s shot (your defense)`, pl.team === 0);
       if (pl.isYou) {
         const g = e.shot.grade;
         if (g === 'perfect') hud.flash('Perfect release', 'good');
@@ -371,7 +377,9 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       else if (pl.isYou) inp = youControls(pl, youInput, holder, camYaw);
       else inp = aiControls(pl, dt, holder);
       inp.canPickup = ballFree && (!pass || pass.age > pass.grace || pass.to === pl);
-      pl.p.contest = opponents(pl).some((o) => flat(o.p.pos, pl.p.pos) < 1.3) ? 0.3 : 0; // replaced by real contests (sim/contest.js)
+      pl.p.contest = pl.p.hasBall
+        ? contestFor(pl.p.pos, opponents(pl).map((o) => ({ x: o.p.pos.x, z: o.p.pos.z, handsUp: o.p.handsUp, facing: o.p.facing, airborne: o.p.jump > 0 })))
+        : 0;
       const ev = [];
       pl.p.update(dt, inp, pl.isYou ? camYaw : 0, ball, ev);
       for (const e of ev) onEvent(pl, e);
@@ -398,8 +406,10 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       pl.p.rig.root.position.copy(pl.p.pos);
       // AI defenders face the player they guard when they're not running
       const nowHolder = all.find((x) => x.p.hasBall);
-      if (!pl.isYou && !pl.p.hasBall && nowHolder && nowHolder.team !== pl.team && Math.hypot(pl.p.vel.x, pl.p.vel.z) < 1.5) {
-        const man = manOf(pl).p.pos;
+      if (!pl.p.hasBall && nowHolder && nowHolder.team !== pl.team && Math.hypot(pl.p.vel.x, pl.p.vel.z) < 1.5) {
+        // (you face the ball handler when you're close to them, so your contest counts)
+        const man = pl.isYou ? (flat(nowHolder.p.pos, pl.p.pos) < 3.5 ? nowHolder.p.pos : null) : manOf(pl).p.pos;
+        if (!man) continue;
         pl.p.facing = Math.atan2(man.x - pl.p.pos.x, man.z - pl.p.pos.z);
         pl.p.rig.root.rotation.y = pl.p.facing;
       }

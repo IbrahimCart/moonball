@@ -45,6 +45,8 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
     pickupCooldown: 0,
     catchRange: PICKUP_RANGE, // widened briefly for passes from the ball machine
     faceRim: true, // turn to face the rim when standing still (Settings > Gameplay)
+    handsUp: false, // hands up on defense (no ball): stronger contests, a bit slower
+    reach: 0, // seconds left of a reach for a steal (animation)
     contest: 0, // how well the nearest defenders contest a shot right now, 0..1 (team games; set by team.js)
   };
 
@@ -58,13 +60,14 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
   p.update = (dt, input, camYaw, ball, events) => {
     // ----- movement -----
     const planted = p.charging || p.jump > 0;
+    p.handsUp = !p.hasBall && Boolean(input.handsUp); // also in the air (jump to block with hands up)
     let wish = new THREE.Vector3();
     if (!planted) {
       const fwd = new THREE.Vector3(-Math.sin(camYaw), 0, -Math.cos(camYaw));
       const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
       wish.addScaledVector(fwd, input.forward).addScaledVector(right, input.right);
       if (wish.lengthSq() > 1) wish.normalize();
-      wish.multiplyScalar((input.sprint ? SPRINT : JOG) * (1 + BOOST_SPEED * p.boost));
+      wish.multiplyScalar((input.sprint ? SPRINT : JOG) * (1 + BOOST_SPEED * p.boost) * (p.handsUp ? 0.8 : 1));
       if (p.move) {
         // dribble move: slow down to sell it, then burst (sideways or forward)
         const m = MOVES[p.move.kind];
@@ -179,7 +182,10 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
       meter: p.charging ? meterValue(p.chargeTime) : 0,
       released: p.justReleased,
       jump: p.jump,
+      handsUp: p.handsUp && !p.hasBall,
+      reach: p.reach > 0 ? Math.min(1, p.reach / 0.12) : 0,
     });
+    p.reach = Math.max(0, p.reach - dt);
     p.justReleased = false;
     rig.root.updateMatrixWorld(true);
 

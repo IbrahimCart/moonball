@@ -12,7 +12,7 @@ export const KEY_ACTIONS = [
   { id: 'shoot', label: 'Shoot (hold, release in the green)', def: 'Space', group: 'Ball' },
   { id: 'crossover', label: 'Crossover', def: 'KeyC', group: 'Ball' },
   { id: 'behindBack', label: 'Behind the back', def: 'KeyB', group: 'Ball' },
-  { id: 'flickUp', label: 'Dribble move: forward', def: 'ArrowUp', group: 'Ball' },
+  { id: 'flickUp', label: 'Dribble move: forward / hands up (hold, on defense)', def: 'ArrowUp', group: 'Ball' },
   { id: 'flickDown', label: 'Dribble move: back', def: 'ArrowDown', group: 'Ball' },
   { id: 'flickLeft', label: 'Dribble move: left', def: 'ArrowLeft', group: 'Ball' },
   { id: 'flickRight', label: 'Dribble move: right', def: 'ArrowRight', group: 'Ball' },

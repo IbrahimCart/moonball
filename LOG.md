@@ -413,6 +413,20 @@ Claude created the **private** repo `IbrahimCart/streetball-moonshot` with the G
   - 75 open green shots from 5 spots (edges and centre of the green, sprinting, weak shooter) all go in.
   - Contested greens from one spot: 40/40 go in at 0%, at least 26/40 at 20%, at most 20/40 at 100%.
 
+### 4c: Contests and hands up (branch `step-4c-contests`)
+- **Hands up:** hold the right stick up (keyboard: hold ↑) without the ball. Both arms go high, and you move 20% slower while they're up.
+- **AI hands up:** an AI defender puts its hands up on the ball handler when the handler rises to shoot or gets near the rim, and also right after a nearby shot.
+- **Contest maths** (`src/sim/contest.js`, unit-tested):
+  - Each defender counts by distance, hands (up = full strength and reaches 2.4 m; down = 40% strength, 1.7 m), whether they face the shooter, and a jump with hands up.
+  - The best defender counts fully and a second one adds 30%. It's capped at 95%.
+  - When you're close to the ball handler, you turn to face them so your contest counts.
+- **Contest banner:** after every shot in a team game, a banner at the top shows whose shot it was and "Open / Contested / Heavily contested · N%". Green is good for you, red is bad (your shot heavily contested, or their shot left open).
+- **Tested:**
+  - `npm test` 123/123 (5 new).
+  - Electron (`tests/smoke/contest-check.js`): a wide-open green shot read "Open · 0%". The same shot with the AI defender 0.7 m in front, hands up, read "Heavily contested · 85%". Holding hands up without the ball set your hands-up flag.
+  - A screenshot shows the hands-up pose.
+- **Not tested:** with a controller (right stick up), by hand.
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).
