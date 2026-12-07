@@ -17,12 +17,20 @@ You play one astronaut for the whole game. Your teammates (white and orange) and
 - **3v3:** streetball to 21. After a basket, the other team gets the ball.
 - **2v2:** make it, take it, to 21. The team that scores keeps the ball.
 - **Both:** baskets count 2 or 3. After a steal or defensive rebound, take the ball back past the 3-point line before scoring, or the basket doesn't count.
+- **Shot clock:** 12 seconds (the box under the score). When it runs out, the other team checks the ball at the top.
+- **Out of bounds:** past the sidelines, the baseline or the half-court line, or off the fence. The team that touched the ball last loses it.
+- **Shooting and contests:** a release in the green always goes in when you're open. Defenders contest by distance, by hands up or down (hands down is weaker but still counts), and by facing the shooter. The contest % shows at the top after every shot, and it's roughly the chance a green shot gets knocked off.
+- **Passes:** a pass steers to its receiver and only the receiver can catch it, but a defender within reach can tip it.
+- **Pause:** Esc pauses. **Resume** (or Esc again) goes back to the same game.
 
 | Action | Keyboard | Controller |
 |---|---|---|
 | Pass (to the teammate you face or push toward) / call for the ball | E | A |
 | Pass to / call Teammate 1, Teammate 2 | 1, 2 | – |
-| Steal (on the ball handler) / block (right after a shot) | X | B |
+| Steal (on the ball handler or a pass going by) / block (right after a shot) | X | B |
+| Hands up on defense (hold, without the ball) | hold ↑ | hold right stick up |
+
+Steals are easier when the ball handler's move swings the ball out in front of you. A missed reach takes a moment before you can try again.
 
 Moving, sprinting, shooting and dribble moves work as in Freestyle. In hand mode, a fist passes.
 
