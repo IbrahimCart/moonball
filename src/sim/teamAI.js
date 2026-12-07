@@ -131,16 +131,36 @@ export function choosePassTarget(from, dir, mates) {
 
 /**
  * Chance a steal attempt knocks the ball loose.
- * @param s.dist      defender to ball handler (m)
+ * @param s.dist      defender's reach to the ball (m)
  * @param s.charging  the handler is rising into a shot
- * @param s.inMove    the handler is in a dribble move (harder to reach)
+ * @param s.inMove    the handler is in a dribble move
+ * @param s.exposed   ...and the move swings the ball out toward the defender (see isExposed)
  */
-export function stealChance({ dist: d, charging = false, inMove = false }) {
+export function stealChance({ dist: d, charging = false, inMove = false, exposed = false }) {
   if (d > 1.45) return 0;
-  let c = 0.3 * (1 - Math.max(0, d - 0.7) / 0.75);
+  let c = 0.22 * (1 - Math.max(0, d - 0.7) / 0.75);
   if (charging) c += 0.12;
-  if (inMove) c *= 0.4;
-  return Math.max(0, Math.min(0.6, c));
+  if (inMove) c *= exposed ? 1.8 : 0.4; // a crossover in front of a defender is a gift; a tucked move is safe
+  return Math.max(0, Math.min(0.7, c));
+}
+
+/**
+ * True when the ball is out away from the handler's body and on the defender's side of it
+ * (e.g. a crossover swung right in front of a defender).
+ */
+export function isExposed(holder, ball, defender) {
+  const off = dist(ball, holder);
+  return off > 0.4 && dist(ball, defender) < dist(holder, defender);
+}
+
+/**
+ * Chance a reach tips a pass in the air.
+ * @param s.dist    defender to ball, horizontal (m)
+ * @param s.height  ball height (m)
+ */
+export function interceptChance({ dist: d, height }) {
+  if (d > 1.4 || height > 2.3) return 0;
+  return Math.min(0.85, 0.75 * (1 - d / 1.4) + 0.15);
 }
 
 /**

@@ -427,6 +427,18 @@ Claude created the **private** repo `IbrahimCart/streetball-moonshot` with the G
   - A screenshot shows the hands-up pose.
 - **Not tested:** with a controller (right stick up), by hand.
 
+### 4d: Reach steals on passes and exposed moves (branch `step-4d-reach-steals`)
+- **Tipping passes:** press steal (X / B) while a pass goes by within about 1.4 m and below head height, and you can tip it. The ball pops up near you and anyone can grab it.
+- **Steals during moves:** a dribble move that swings the ball out in front of a defender is now easier to steal from (×1.8). A move that keeps the ball tucked stays hard (×0.4). The steal chance is now measured from the ball, not the ball handler's body.
+- **Reach:** every steal attempt shows a one-arm reach. A missed reach locks out the next one for 1.2 s, so spamming steal doesn't work.
+- **Standing steals:** I lowered the base chance on a standing ball handler (it was 7/12 in the first check, too easy).
+- **AI:** defenders reach for passes going past them and jump on exposed moves.
+- **Checks:** `team.counts` now counts tips, steals and blocks per team.
+- **Tested:**
+  - `npm test` 126/126 (3 new).
+  - Electron (`tests/smoke/reach-check.js`): 12 passes thrown right past you while you press steal gave 9 tips. 12 steal attempts on a standing ball handler 0.8 m away gave 4 steals.
+- **Not tested:** steals during exposed moves in Electron (only the unit tests check that moves raise or lower the chance).
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).

@@ -5,7 +5,7 @@
 // 2v2 = make it, take it, to 21. After a turnover the ball has to be taken back past the arc.
 import { makePlayer } from './player.js';
 import { createGame, gainPossession, updateClear, scoreBasket } from './sim/teamRules.js';
-import { CHECK, assignSpots, defendSpot, decideWithBall, pickReleaseMeter, choosePassTarget, stealChance, blockChance } from './sim/teamAI.js';
+import { CHECK, assignSpots, defendSpot, decideWithBall, pickReleaseMeter, choosePassTarget, stealChance, blockChance, isExposed, interceptChance } from './sim/teamAI.js';
 import { stepBall, isResting, launchBall } from './sim/ballPhysics.js';
 import { planPass } from './sim/pass.js';
 import { meterValue } from './sim/shooting.js';
@@ -62,6 +62,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
   let lastHolder = null;
   let holdTime = 0;
   let scoreText = '';
+  const counts = { tips: [0, 0], steals: [0, 0], blocks: [0, 0] }; // per team (for checks and a future box score)
 
   function place(pl, x, z, facing) {
     const p = pl.p;
@@ -115,7 +116,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     launchBall(ball, start, plan.velocity);
     Object.assign(from.p, { hasBall: false, move: null, pickupCooldown: 0.45 });
     to.p.catchRange = 1.15;
-    pass = { to, age: 0, grace: 0.3 };
+    pass = { from, to, age: 0, grace: 0.3 };
     shot = null;
   }
 
@@ -132,11 +133,28 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     if (holder && !holder.p.hasBall) holder = null; // passed or shot earlier this frame
     pl.ai.stealCd = 0.8;
     const mine = pl.team === 0;
+    // a pass in the air: reach in and try to tip it
+    if (!holder && pass && pass.from.team !== pl.team) {
+      pl.p.reach = 0.35;
+      const d = flat(ball.p, pl.p.pos);
+      if (Math.random() < interceptChance({ dist: d, height: ball.p.y })) {
+        // tipped: the ball pops up and drops near the defender; anyone can grab it
+        const tx = pl.p.pos.x - ball.p.x;
+        const tz = pl.p.pos.z - ball.p.z;
+        ball.v = { x: tx * 1.6, y: 1.6, z: tz * 1.6 };
+        pass = null;
+        counts.tips[pl.team]++;
+        hud.flash(mine ? `Tipped by ${pl.name}!` : `${pl.name} tips the pass`, mine ? 'good' : 'bad');
+        rumble(0.3, 0.5, 140);
+      }
+      return;
+    }
     if (!holder && shot && shot.team !== pl.team && !shot.blocked) {
       jump(pl);
       const d = flat(ball.p, pl.p.pos);
       if (Math.random() < blockChance({ dist: d, height: ball.p.y, age: shot.age })) {
         shot.blocked = true;
+        counts.blocks[pl.team]++;
         const ax = ball.p.x - pl.p.pos.x;
         const az = ball.p.z - pl.p.pos.z;
         const al = Math.hypot(ax, az) || 1;
@@ -147,8 +165,12 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       return;
     }
     if (!holder || holder.team === pl.team) return;
-    const d = flat(holder.p.pos, pl.p.pos);
-    if (Math.random() < stealChance({ dist: d, charging: holder.p.charging, inMove: Boolean(holder.p.move) })) {
+    pl.p.reach = 0.35;
+    pl.ai.stealCd = 1.2; // a missed reach costs you a moment (set back to 0.8 on a steal)
+    // reach for the ball itself: easier when a move swings it out in front of you
+    const d = Math.min(flat(ball.p, pl.p.pos), flat(holder.p.pos, pl.p.pos));
+    const exposed = Boolean(holder.p.move) && isExposed(holder.p.pos, ball.p, pl.p.pos);
+    if (Math.random() < stealChance({ dist: d, charging: holder.p.charging, inMove: Boolean(holder.p.move), exposed })) {
       Object.assign(holder.p, { hasBall: false, charging: false, move: null, pickupCooldown: 0.7 });
       const dx = pl.p.pos.x - holder.p.pos.x;
       const dz = pl.p.pos.z - holder.p.pos.z;
@@ -156,6 +178,8 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       launchBall(ball, { x: ball.p.x, y: Math.max(ball.p.y, 0.6), z: ball.p.z }, { x: (dx / dl) * 2.2, y: 1.8, z: (dz / dl) * 2.2 });
       shot = null;
       pass = null;
+      counts.steals[pl.team]++;
+      pl.ai.stealCd = 0.8;
       hud.flash(mine ? `Steal by ${pl.name}!` : `${pl.name} steals it`, mine ? 'good' : 'bad');
       rumble(0.3, 0.6, 160);
     }
@@ -264,6 +288,8 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       } else if (game.offense === pl.team) target = spotFor(pl);
       else target = defendSpot(manOf(pl).p.pos, false, ball.p);
       if (shot && shot.team !== pl.team && shot.age < 0.6 && flat(shot.by.p.pos, me.pos) < 2.4) out.handsUp = true;
+      // reach for a pass going by
+      if (pass && pass.from.team !== pl.team && flat(ball.p, me.pos) < 1.3 && ball.p.y < 2.3 && Math.random() < dt * 5) tryDefend(pl, null);
       // block a shot that was just released nearby
       if (shot && shot.team !== pl.team && shot.age < 0.35 && flat(ball.p, me.pos) < 1.2 && Math.random() < dt * 8) tryDefend(pl, null);
     } else if (holder.team === pl.team) {
@@ -277,7 +303,8 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       // hands up on the ball when the handler rises to shoot or gets near the rim
       const near = flat(holder.p.pos, me.pos) < 2.4;
       out.handsUp = onBall && near && (holder.p.charging || flat(holder.p.pos, { x: 0, z: COURT.hoopZ }) < 4.5);
-      if (onBall && flat(holder.p.pos, me.pos) < 1.3 && Math.random() < dt * 0.45) tryDefend(pl, holder);
+      const exposed = onBall && holder.p.move && isExposed(holder.p.pos, ball.p, me.pos);
+      if (onBall && flat(holder.p.pos, me.pos) < 1.4 && Math.random() < dt * (exposed ? 3 : 0.45)) tryDefend(pl, holder);
     }
     if (target) {
       const dx = target.x - me.pos.x;
@@ -442,6 +469,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     update,
     dispose,
     game,
+    counts,
     players: all,
     get holder() {
       return all.find((x) => x.p.hasBall) || null;

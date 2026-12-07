@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { assignSpots, defendSpot, decideWithBall, pickReleaseMeter, choosePassTarget, stealChance, blockChance, SPOTS, CHECK } from '../src/sim/teamAI.js';
+import { assignSpots, defendSpot, decideWithBall, pickReleaseMeter, choosePassTarget, stealChance, blockChance, isExposed, interceptChance, SPOTS, CHECK } from '../src/sim/teamAI.js';
 import { isThreePointer, METER } from '../src/sim/shooting.js';
 import { COURT } from '../src/courtDims.js';
 
@@ -79,7 +79,7 @@ test('pass target: the teammate in the direction you face', () => {
 test('steals: only up close, harder during a dribble move', () => {
   assert.equal(stealChance({ dist: 2 }), 0);
   const close = stealChance({ dist: 0.8 });
-  assert.ok(close > 0.2);
+  assert.ok(close > 0.15);
   assert.ok(stealChance({ dist: 0.8, inMove: true }) < close);
   assert.ok(stealChance({ dist: 0.8, charging: true }) > close);
 });
@@ -89,4 +89,26 @@ test('blocks: only near the ball, low, and right after the release', () => {
   assert.equal(blockChance({ dist: 0.5, height: 3.6, age: 0.1 }), 0);
   assert.equal(blockChance({ dist: 0.5, height: 2.5, age: 0.7 }), 0);
   assert.ok(blockChance({ dist: 0.3, height: 2.6, age: 0.05 }) > 0.4);
+});
+
+test('an exposed move is easier to steal from than a tucked one or no move', () => {
+  const plain = stealChance({ dist: 0.8 });
+  const tucked = stealChance({ dist: 0.8, inMove: true });
+  const exposed = stealChance({ dist: 0.8, inMove: true, exposed: true });
+  assert.ok(exposed > plain && plain > tucked);
+});
+
+test('exposed: the ball away from the body, on the defender side', () => {
+  const holder = { x: 0, z: 0 };
+  const def = { x: 0, z: -1.2 };
+  assert.equal(isExposed(holder, { x: 0.1, z: -0.15 }, def), false, 'tight to the body');
+  assert.equal(isExposed(holder, { x: 0.3, z: -0.45 }, def), true, 'swung out in front');
+  assert.equal(isExposed(holder, { x: 0.2, z: 0.5 }, def), false, 'away from the defender (behind the back)');
+});
+
+test('passes can be tipped only within reach and below about head height', () => {
+  assert.equal(interceptChance({ dist: 2, height: 1.2 }), 0);
+  assert.equal(interceptChance({ dist: 0.5, height: 2.6 }), 0);
+  assert.ok(interceptChance({ dist: 0.3, height: 1.4 }) > 0.5);
+  assert.ok(interceptChance({ dist: 0.3, height: 1.4 }) > interceptChance({ dist: 1.2, height: 1.4 }));
 });
