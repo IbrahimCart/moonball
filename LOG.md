@@ -701,6 +701,33 @@ Prompt (summary): no steal animation (reaching, playing the passing lane); no wa
   - Electron: `green-check` 5/5 open and 5/5 guarded.
 - **Not tested:** how the new timing feels with a controller (the meter itself is unchanged).
 
+### 4y: Whistle and a walked-out inbound (branch `step-4y-inbounds`)
+- **Owner's ask:** no cut to the next team having the ball. A referee's whistle, then the team with the next possession walks to the ball, walks out of bounds at the baseline or sideline depending on what happened, and passes it in.
+- **Change:**
+  - **Whistle:** `src/sound.js` makes a pea whistle in code (Web Audio: a ~2.9 kHz tone fluttering about 31 times a second, plus breath noise). One short blast for a basket, two for an out, one long one for a shot clock violation or the end of the game.
+  - **The sequence (`team.js`, `deadBall` / `stepDead` / `deadInput`):** whistle (everyone pulls up, 0.7 s) -> the nearest player of the team getting the ball walks to it -> carries it in both hands to the inbound spot, just outside the line -> faces in -> passes it in. Their teammates walk to spots a few metres in, one each side. The inbounder's defender stands in front of them with hands up, and the other defenders pick up their men. Everyone walks (about 2.9 m/s). The shot clock doesn't run until the pass.
+  - **Where (`src/sim/inbound.js`, unit-tested):** full court basket = the baseline under that hoop, beside the post. Half court basket, a basket that didn't count, or a shot clock violation = the top, just past the half-court line. Out of bounds = the line it crossed, at that spot (away from the corners and the backboard). Full court shot clock violation = the nearest sideline.
+  - **You:** if you're nearest, you walk out on your own, then pass (E / A, 1 / 2), or after 4 s it goes to the most open teammate. If a teammate takes it out, press pass to call for it.
+  - **Rule change:** on the half court, an out of bounds that changes teams now means take it back past the arc (it used to be a check at the top, which no longer happens). Updated test.
+  - Someone who steps out with the ball drops it where they stood.
+- **Tested:**
+  - `npm test` 161/161 (new `tests/inbound.test.mjs`).
+  - Electron (`tests/smoke/inbound-check.js`, 3v3): you dunk -> whistle -> Opponent C walks to the ball (0.7 s) -> carries it out to (-1.6, -7.2), past the baseline (1.0 s) -> sets (1.2 s) -> passes to Opponent LOCK, who caught it. About 3.8 s from the basket to the catch.
+  - Electron (same script, 2v2 sideline): their player steps out on the right sideline -> you were nearest, walked to the ball and out to (7.8, 1.1) on the right sideline, defender in front with hands up, teammate getting open.
+  - Electron: `out-of-bounds-check` (stepped out: inbound from the right sideline; rolled out: from the baseline), `shot-clock-check` (violation and reset in 2v2), `team-check` 3v3 and 2v2 (baskets inbounded, play goes on, no frames with two holders).
+- **Not tested:** how the whistle sounds (smoke runs can't listen), and the inbound with a controller.
+
+### 4z: Score box and possession pop-up (branch `step-4z-score-box`)
+- **Owner's ask:** no "their ball" in the middle of the screen after turnovers, outs, misses. A box at the bottom right with both teams' points, and a pop-up on top of it saying whose ball it is.
+- **Change:**
+  - **Box:** bottom right (team games): YOU (orange) · shot clock · OPP (blue), with a dot under the team that has the ball. The note under it shows the rules, "take it back past the arc", or the winner. The old top-right score and shot clock are gone in team games (Freestyle still shows its points at the top right).
+  - **Pop-up:** above the box for 2.8 s, coloured by team: "Your ball" / "Opponent ball", with why: Rebound, Steal, Tipped pass, Blocked shot, Interception, Loose ball, Out of bounds (and who stepped out), Shot clock violation, After the basket / Make it, take it, No basket: not taken back, Taken back: live, Check ball.
+  - Removed the "Your ball / Their ball" flashes. Plays (steals, blocks, scores, perfect releases) still flash in the middle.
+- **Tested:**
+  - Electron (`tests/smoke/score-box-check.js`): screenshot with the pop-up "Out of bounds: you stepped out / Opponent ball" in blue above the box (0 · 12 · 0, dot on OPP, "They have to take it back past the arc").
+  - Electron: `out-of-bounds-check` and `shot-clock-check` now read the pop-up; `team-check` 3v3 and 2v2 ran.
+- **Not tested:** how it looks at very small window sizes.
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).
