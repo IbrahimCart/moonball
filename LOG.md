@@ -449,6 +449,17 @@ Claude created the **private** repo `IbrahimCart/streetball-moonshot` with the G
   - My first two versions of that check counted 0. The first gave the teammate the wrong kind of player object, so no pass was thrown. The second checked only at the 1.5 s mark, and by then you no longer had the ball. Why you lost it isn't tracked down.
 - **Not tested:** how it looks and feels by hand. Passes thrown to someone running away can come in as a high lob.
 
+### 4f: Out of bounds (branch `step-4f-out-of-bounds`)
+- **When it's out:** beyond the sidelines, the baseline, or the half-court line (the top of the half court). The ball is out when it lands outside the lines or hits the fence. A player is out when they step out holding it.
+- **Who gets it:** the team that touched it last loses it (pass, shot, tip, steal, block or pickup; a rim doesn't count as a touch). The other team checks it at the top, with no take-back needed. A message says who stepped out and whose ball it is.
+- **AI:** AI players now keep their targets inside the lines.
+- **Rules:** `isOut` and `outOfBounds` in `src/sim/teamRules.js`, unit-tested.
+- **Tested:**
+  - `npm test` 129/129 (2 new).
+  - Electron (`tests/smoke/out-of-bounds-check.js`): you over the sideline with the ball gave "Out of bounds: you stepped out · their ball". A loose ball rolled over the baseline after their check gave "Out of bounds · your ball".
+  - That check found a bug, now fixed: the team checking the ball at the top wasn't recorded as the last touch.
+- **Not tested:** by hand; a missed shot bouncing out off the rim.
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).

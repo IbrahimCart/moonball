@@ -60,3 +60,24 @@ test('a basket without taking it back does not count and the ball changes teams'
   assert.equal(g.offense, 0);
   assert.equal(g.needsClear, false);
 });
+
+test('out of bounds: past the sidelines, the baseline or the half-court line', async () => {
+  const { isOut } = await import('../src/sim/teamRules.js');
+  const { COURT } = await import('../src/courtDims.js');
+  assert.equal(isOut(0, 0), false);
+  assert.equal(isOut(COURT.halfWidth - 0.1, COURT.baselineZ + 0.1), false, 'corner, just inside');
+  assert.equal(isOut(COURT.halfWidth + 0.1, 0), true);
+  assert.equal(isOut(-COURT.halfWidth - 0.1, 0), true);
+  assert.equal(isOut(0, COURT.baselineZ - 0.1), true);
+  assert.equal(isOut(0, COURT.halfLineZ + 0.1), true);
+});
+
+test('the team that touched it last loses it, and nobody has to take it back', async () => {
+  const { outOfBounds } = await import('../src/sim/teamRules.js');
+  const g = createGame('3v3');
+  gainPossession(g, 1); // their ball, still to be taken back
+  assert.equal(outOfBounds(g, 1), 0);
+  assert.equal(g.offense, 0);
+  assert.equal(g.needsClear, false);
+  assert.equal(outOfBounds(g, 1), 0, 'their touch again: still ours');
+});

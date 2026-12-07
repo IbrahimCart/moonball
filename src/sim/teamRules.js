@@ -6,6 +6,7 @@
 // before it can score. A basket scored without taking it back doesn't count, and the other team
 // gets the ball.
 import { isThreePointer } from './shooting.js';
+import { COURT } from '../courtDims.js';
 
 export const TARGET = 21;
 
@@ -20,6 +21,19 @@ export function createGame(mode) {
     needsClear: false,
     winner: null,
   };
+}
+
+/** Out of bounds: beyond a sideline, the baseline, or the half-court line (the top of the half court). */
+export function isOut(x, z) {
+  return Math.abs(x) > COURT.halfWidth || z < COURT.baselineZ || z > COURT.halfLineZ;
+}
+
+/** The ball went out (or its holder stepped out); `lastTouch` team loses it. Returns the team with the ball. */
+export function outOfBounds(g, lastTouch) {
+  if (g.winner != null) return g.offense;
+  g.offense = 1 - lastTouch;
+  g.needsClear = false; // checked at the top, behind the arc
+  return g.offense;
 }
 
 /**
