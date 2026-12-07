@@ -71,6 +71,8 @@ function createWindow(settings) {
       nodeIntegration: false,
       sandbox: true,
       webSecurity: true,
+      // smoke runs only: keep drawing when the window is behind other windows (long scripted checks)
+      backgroundThrottling: !process.env.STREETBALL_SMOKE,
     },
   });
 
@@ -126,6 +128,9 @@ function createWindow(settings) {
   const page = devPage && /^[\w/-]+\.html$/.test(devPage) && !devPage.includes('..') ? devPage : 'index.html';
   win.loadURL(`${APP_ORIGIN}/${page}`);
 }
+
+// smoke runs only: Windows hides covered windows from Chromium, which then stops drawing them
+if (process.env.STREETBALL_SMOKE) app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 
 app.whenReady().then(async () => {
   // Read files straight from disk (not via file:// requests, which the request filter below blocks).
