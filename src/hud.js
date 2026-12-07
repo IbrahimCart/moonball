@@ -57,10 +57,10 @@ export function makeHud() {
      * @param who     "Your shot", "Teammate 1's shot", ...
      * @param ourShot true if your team shot (a big contest is bad news), false if you defended
      */
-    showContest(pct, who, ourShot, greenPct = 100) {
+    showContest(pct, who, ourShot, extra = '') {
       const level = pct >= 60 ? 'heavy' : pct >= 25 ? 'some' : 'open';
       const word = level === 'heavy' ? 'Heavily contested' : level === 'some' ? 'Contested' : 'Open';
-      contestEl.innerHTML = `<small>${who}</small><b>${word} · ${pct}%</b><small>green window ${greenPct}%</small>`;
+      contestEl.innerHTML = `<small>${who}</small><b>${word} · ${pct}%</b><small>${extra}</small>`;
       const good = ourShot ? level !== 'heavy' : level !== 'open';
       contestEl.className = `on ${good ? 'good' : 'bad'}`;
       contestTimer = 2.2;

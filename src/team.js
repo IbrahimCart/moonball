@@ -73,7 +73,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
   function place(pl, x, z, facing) {
     const p = pl.p;
     p.placeAt(x, z, facing);
-    Object.assign(p, { hasBall: false, charging: false, move: null, jump: 0, jumpVel: 0, pickupCooldown: 0, catchRange: PICKUP_RANGE, boost: 0 });
+    Object.assign(p, { hasBall: false, charging: false, move: null, finish: null, rebJump: false, jump: 0, jumpVel: 0, pickupCooldown: 0, catchRange: PICKUP_RANGE, boost: 0 });
     pl.ai.action = null;
     pl.ai.passTo = null;
   }
@@ -186,7 +186,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     const d = Math.min(flat(ball.p, pl.p.pos), flat(holder.p.pos, pl.p.pos));
     const exposed = Boolean(holder.p.move) && isExposed(holder.p.pos, ball.p, pl.p.pos);
     if (Math.random() < stealChance({ dist: d, charging: holder.p.charging, inMove: Boolean(holder.p.move), exposed }) * defenseScale(R(pl, 'defense')) * stripScale(R(holder, 'dribble'))) {
-      Object.assign(holder.p, { hasBall: false, charging: false, move: null, pickupCooldown: 0.7 });
+      Object.assign(holder.p, { hasBall: false, charging: false, move: null, finish: null, pickupCooldown: 0.7 });
       const dx = pl.p.pos.x - holder.p.pos.x;
       const dz = pl.p.pos.z - holder.p.pos.z;
       const dl = Math.hypot(dx, dz) || 1;
@@ -205,7 +205,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
   function youControls(pl, input, holder, camYaw) {
     const me = pl.p;
     const mates = team(0).filter((x) => !x.isYou);
-    if (me.hasBall && !me.charging && me.jump === 0) {
+    if (me.hasBall && !me.charging && !me.finish && me.jump === 0) {
       let to = null;
       if (input.mate1 && mates[0]) to = mates[0];
       else if (input.mate2 && mates[1]) to = mates[1];
@@ -249,6 +249,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     let target = null;
     let sprint = false;
     if (me.hasBall) {
+      if (me.finish) return out; // layup / dunk in progress
       if (me.charging) {
         if (meterValue(me.chargeTime) >= ai.releaseAt) out.shootUp = true;
         return out;
@@ -354,10 +355,15 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       lastTouch = pl.team;
       shot = { team: pl.team, points: e.shot.points, by: pl, age: 0, blocked: false };
       pass = null;
-      hud.showContest(Math.round((e.shot.contest || 0) * 100), pl.isYou ? 'Your shot' : pl.team === 0 ? `${pl.name}'s shot` : `${pl.name}'s shot (your defense)`, pl.team === 0, Math.round((greenHalf(e.shot.contest || 0, e.shot.greenScale || 1) / METER.perfectHalf) * 100));
+      const fin = e.shot.kind; // 'layup' | 'dunk' | undefined (jump shot)
+      const whose = pl.isYou ? 'Your' : `${pl.name}'s`;
+      const who = `${whose} ${fin || 'shot'}${!pl.isYou && pl.team !== 0 ? ' (your defense)' : ''}`;
+      const extra = fin ? `make chance ${Math.round(e.shot.chance * 100)}%` : `green window ${Math.round((greenHalf(e.shot.contest || 0, e.shot.greenScale || 1) / METER.perfectHalf) * 100)}%`;
+      hud.showContest(Math.round((e.shot.contest || 0) * 100), who, pl.team === 0, extra);
       if (pl.isYou) {
         const g = e.shot.grade;
-        if (g === 'perfect') hud.flash('Perfect release', 'good');
+        if (e.shot.kind) hud.flash(e.shot.kind === 'dunk' ? 'Dunk!' : 'Layup', 'info');
+        else if (g === 'perfect') hud.flash('Perfect release', 'good');
         else if (g === 'early') hud.flash('Early', 'bad');
         else if (g === 'late') hud.flash('Late', 'bad');
       }

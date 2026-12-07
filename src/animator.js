@@ -123,7 +123,8 @@ export function makeAnimator(rig) {
       const dip = t < 0.15 ? smooth(t / 0.15) : 1 - 0.8 * smooth(clamp01((t - 0.15) / 0.3));
       drop = lerp(drop, 0.05 + dip * 0.14, chargeW);
     }
-    if (airborne) drop = lerp(drop, 0.02, s.rebound ? 1 : shotW); // legs extend in the air
+    if (airborne) drop = lerp(drop, 0.02, s.rebound || s.finish ? 1 : shotW); // legs extend in the air
+    if (s.finish && !s.finish.air) drop += 0.12; // gather: sink into the last step before take-off
     drop += st.land * 0.16;
     drop += clamp(-accF * 0.01, 0, 0.06) * clamp01(speed / 2); // braking
     drop = sp.drop.step(drop, dt);
@@ -259,9 +260,23 @@ export function makeAnimator(rig) {
       const thru = isRight ? { rx: -2.9, rz: 0, ex: -0.1, wx: 1.2 } : { rx: -2.0, rz: 0.45, ex: -0.5, wx: 0.3 };
       if (s.charging) a = mix(a, set, chargeW);
       else if (follow > 0 && st.followTime < 1.2) a = mix(a, thru, follow);
+      // layup / dunk: gather the ball at the chest with both hands, then reach for the rim
+      const f = s.finish;
+      if (f) {
+        let pose;
+        if (!f.air) pose = { rx: -0.95, rz: 0.12, ex: -1.35, wx: 0 };
+        else if (f.kind === 'dunk') {
+          // both hands up and back to load, then the slam pulls the arms down through the rim
+          pose = f.done ? { rx: -2.1, rz: 0.2, ex: -0.15, wx: 0.6 } : { rx: -3.05, rz: 0.15, ex: -0.45, wx: -0.3 };
+        } else {
+          // finger roll: shooting arm straight up to the rim, off arm up and out for balance
+          pose = isRight ? { rx: -2.95, rz: 0.05, ex: -0.15, wx: 0.7 } : { rx: -1.6, rz: 0.45, ex: -0.7, wx: 0.1 };
+        }
+        a = mix(a, pose, 1);
+      }
       return a;
     };
-    const fast = s.charging || mw > 0 || st.followTime < 0.2 || s.reach > 0 || s.twoHands || s.rebound;
+    const fast = s.charging || mw > 0 || st.followTime < 0.2 || s.reach > 0 || s.twoHands || s.rebound || Boolean(s.finish);
     for (const [key, arm, out] of [['L', rig.armL, 1], ['R', rig.armR, -1]]) {
       const a = armTarget(out);
       const springs = armSp[key];

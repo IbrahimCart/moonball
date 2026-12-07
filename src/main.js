@@ -129,7 +129,8 @@ function onEvents(events) {
       stats.attempts++;
       pendingShot = e.shot;
       const g = e.shot.grade;
-      if (g === 'perfect') hud.flash('Perfect release', 'good');
+      if (e.shot.kind) hud.flash(e.shot.kind === 'dunk' ? 'Dunk!' : 'Layup', 'info');
+      else if (g === 'perfect') hud.flash('Perfect release', 'good');
       else if (g === 'early') hud.flash('Early', 'bad');
       else if (g === 'late') hud.flash('Late', 'bad');
       hud.setScore(stats.points, stats.made, stats.attempts);

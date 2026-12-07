@@ -85,7 +85,8 @@ export function decideWithBall({ pos, holdTime, needsClear, openness, mates = []
   const d = distanceToHoop(pos.x, pos.z);
   if (clock < 2.5) return { action: 'shoot' }; // beat the shot clock
   const best = mates.reduce((a, m) => (!a || m.open > a.open ? m : a), null);
-  if (d < 1.9 && openness > 0.6) return { action: 'shoot' };
+  // at the rim: go up for the layup or dunk (sooner when there's room)
+  if (d < 2.4 && (openness > 0.5 || holdTime > 1.2)) return { action: 'shoot' };
   // threes need room (more for weaker shooters); mid-range a little less
   if (d < 7.4 && openness > (isThreePointer(pos.x, pos.z) ? threeOpen : 2.2) && holdTime > 0.5) return { action: 'shoot' };
   if (d < 4.6 && openness > 1.4 && holdTime > 0.7) return { action: 'shoot' };

@@ -560,6 +560,26 @@ Answers: 2v2 stays half-court. Add layups and dunks. Both teams have the same li
 - **Seen, not fixed yet:** the AI rarely scores. In 60 s it took 3 forced, 95%-contested shots. To be tuned with layups and dunks (4o).
 - **Not tested:** with a controller on the pick screen.
 
+### 4o: Layups and dunks (branch `step-4o-layups-dunks`)
+- **Change:**
+  - **When it happens:** pressing shoot within 2.6 m of the rim does a layup or a dunk instead of a jump shot. There is no meter.
+  - **Dunk:** needs a dunk rating of 70+ and a run at the rim (or being right under it). Otherwise it's a layup.
+  - **The motion:** a gather step with the ball at the chest, then the jump carries you to the rim. A layup is about 0.7 m, shooting arm up for a finger roll. A dunk is about 1.1–1.2 m, both arms loaded overhead, then slammed through.
+  - **Make chance:** the finishing rating (layups) or the dunk rating (dunks) against the contest, shown in the contest banner as "make chance".
+    - Missed layups come off the front of the rim; missed dunks pop out off the front rim.
+    - Pure rules are in `src/sim/finish.js`.
+  - **AI:** goes up for the finish when it reaches the rim with a little room, or after holding it there.
+  - **Freestyle:** you can dunk too (dunk rating 75 there).
+  - **Bug fixed on the way:** the held-ball code was overwriting a layup's flight on the frame it left the hand.
+- **Tested:**
+  - `npm test` 149/149. New `tests/finish.test.mjs` flies the planned balls through the real ball physics: made layups and dunks go in from both sides and straight on, and missed ones stay out.
+  - Electron (`tests/smoke/finish-check.js`, no defenders):
+    - **Center:** 4/4 dunks, 97% chance, 1.20 m jump.
+    - **Point Guard:** 4 layups at 64% chance, 3 graded made and all 3 went in; 1 graded missed and it stayed out.
+  - Electron: screenshots mid-dunk and mid-layup.
+  - Electron, 60 s of AI play: 2–4. Shots were 3 made dunks, 3 missed dunks and 1 made layup.
+- **Not tested:** how it feels with a controller. Whether the AI now takes too few jump shots.
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).
