@@ -24,6 +24,10 @@ export function makeHud() {
     setScore(points, made, attempts) {
       score.innerHTML = `<b>${points}</b><span>PTS</span><small>${made}/${attempts} FG</small>`;
     },
+    /** team games: us – them, the game's rules and whose ball it is */
+    setTeamScore(us, them, rules, line) {
+      score.innerHTML = `<b>${us}<i>–</i>${them}</b><span>YOU · THEM</span><small>${rules}</small><small>${line}</small>`;
+    },
     /** @param value meter value or null to hide; @param anchor world position to sit next to */
     setMeter(value, anchor, camera) {
       if (value == null) {

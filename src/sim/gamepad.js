@@ -7,7 +7,8 @@
 //   X (hold/release) .. shoot
 //   Right stick flick . dribble move, chosen by flick direction and ball hand (moves.js classifyFlick)
 //   LB ................ crossover · RB ... behind the back
-//   A ................. ball machine pass (Freestyle) / select in menus
+//   A ................. pass / call for the ball (team games), ball machine (Freestyle), select in menus
+//   B ................. steal / block (team games)
 //   Menu (three lines)  pause / main menu
 //   View (two squares)  camera
 //   D-pad up/down ..... menu navigation
@@ -50,7 +51,7 @@ const pressed = (pad, i) => {
 };
 
 /** Default game buttons (rebindable in Settings; see settingsCore.js PAD_ACTIONS). */
-export const DEFAULT_PAD_BINDS = { shoot: 2, sprint: 7, crossover: 4, behindBack: 5, pass: 0, cameraView: 8, menu: 9, hands: -1, recenter: -1 };
+export const DEFAULT_PAD_BINDS = { shoot: 2, sprint: 7, crossover: 4, behindBack: 5, pass: 0, steal: 1, cameraView: 8, menu: 9, hands: -1, recenter: -1 };
 
 /** Index of the first button held down right now, or -1 (for "press a button" rebinding). */
 export function firstPressed(pad) {
@@ -77,6 +78,7 @@ export function readPad(pad, prev = null, { binds = DEFAULT_PAD_BINDS, deadzone 
     rb: btn('behindBack'),
     view: btn('cameraView'),
     a: btn('pass'),
+    steal: btn('steal'),
     menu: btn('menu'),
     hands: btn('hands'),
     recenter: btn('recenter'),
@@ -114,6 +116,7 @@ export function readPad(pad, prev = null, { binds = DEFAULT_PAD_BINDS, deadzone 
     flick,
     camera: edge('view'),
     pass: edge('a'),
+    steal: edge('steal'),
     menu: edge('menu'),
     hands: edge('hands'),
     recenter: edge('recenter'),

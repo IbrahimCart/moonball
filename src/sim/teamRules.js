@@ -1,0 +1,60 @@
+// Half-court team game rules (pure, unit-tested). Teams are 0 (yours) and 1 (theirs).
+//   3v3: streetball to 21. After a basket the other team gets the ball.
+//   2v2: make it, take it, to 21. The team that scores keeps the ball.
+// Both: baskets are worth 2 or 3. When the ball changes teams during play (defensive rebound,
+// steal, interception, loose ball), the new offense has to take it back behind the 3-point line
+// before it can score. A basket scored without taking it back doesn't count, and the other team
+// gets the ball.
+import { isThreePointer } from './shooting.js';
+
+export const TARGET = 21;
+
+export function createGame(mode) {
+  return {
+    mode,
+    size: mode === '3v3' ? 3 : 2,
+    target: TARGET,
+    makeItTakeIt: mode === '2v2',
+    score: [0, 0],
+    offense: 0, // your team starts with the ball
+    needsClear: false,
+    winner: null,
+  };
+}
+
+/**
+ * A player of `team` picked up a ball nobody was holding (rebound, steal, interception).
+ * @returns 'turnover' when the ball changed teams, else 'kept'
+ */
+export function gainPossession(g, team) {
+  if (g.winner != null || team === g.offense) return 'kept';
+  g.offense = team;
+  g.needsClear = true;
+  return 'turnover';
+}
+
+/** The ball holder of `team` stands at (x, z). Returns true on the frame the ball is taken back. */
+export function updateClear(g, team, x, z) {
+  if (!g.needsClear || team !== g.offense || !isThreePointer(x, z)) return false;
+  g.needsClear = false;
+  return true;
+}
+
+/**
+ * A shot by `team` went in.
+ * @returns {{counted:boolean, points:number, reason?:string, next:number, winner:number|null}}
+ */
+export function scoreBasket(g, team, points) {
+  if (g.winner != null) return { counted: false, points: 0, reason: 'over', next: g.offense, winner: g.winner };
+  if (team !== g.offense || g.needsClear) {
+    // didn't take it back: no basket, and the ball goes to the other team at the top
+    g.offense = 1 - team;
+    g.needsClear = false;
+    return { counted: false, points: 0, reason: 'clear', next: g.offense, winner: null };
+  }
+  g.score[team] += points;
+  if (g.score[team] >= g.target) g.winner = team;
+  g.offense = g.makeItTakeIt ? team : 1 - team;
+  g.needsClear = false;
+  return { counted: true, points, next: g.offense, winner: g.winner };
+}

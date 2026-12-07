@@ -124,6 +124,7 @@ html, body {
 #score b { font-size: 44px; font-weight: 900; font-variant-numeric: tabular-nums; }
 #score span { font-size: 11px; letter-spacing: 0.2em; opacity: 0.8; margin-top: 2px; }
 #score small { font-size: 12px; opacity: 0.65; margin-top: 6px; font-variant-numeric: tabular-nums; }
+#score b i { font-style: normal; opacity: 0.5; margin: 0 0.18em; }
 
 #meter {
   position: fixed;

@@ -45,6 +45,7 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
     pickupCooldown: 0,
     catchRange: PICKUP_RANGE, // widened briefly for passes from the ball machine
     faceRim: true, // turn to face the rim when standing still (Settings > Gameplay)
+    contested: false, // a defender is close (team games): the shot spreads like a moving shot
   };
 
   const handWorld = new THREE.Vector3();
@@ -246,7 +247,7 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
       p.jump = 0.001;
       rig.armR.hand.getWorldPosition(handWorld);
       const from = { x: ball.p.x, y: Math.max(ball.p.y, handWorld.y), z: ball.p.z };
-      const shot = planShot(from, m, { shooting: p.shooting, moving: p.sprintAtStart });
+      const shot = planShot(from, m, { shooting: p.shooting, moving: p.sprintAtStart || p.contested });
       shot.points = isThreePointer(p.pos.x, p.pos.z) ? 3 : 2; // judged by the feet, not the ball
       if (shot.velocity) {
         launchBall(ball, from, shot.velocity);
@@ -261,8 +262,9 @@ export function makePlayer(scene, look, { shooting = 0.5 } = {}) {
     }
 
     // ----- pick up a loose ball -----
+    // (team games say canPickup: false while someone else holds the ball or a pass is meant for another)
     p.pickupCooldown = Math.max(0, p.pickupCooldown - dt);
-    if (!p.hasBall && p.pickupCooldown === 0) {
+    if (!p.hasBall && p.pickupCooldown === 0 && input.canPickup !== false) {
       const dx = ball.p.x - p.pos.x;
       const dz = ball.p.z - p.pos.z;
       if (Math.hypot(dx, dz) < p.catchRange && ball.p.y < 1.9) {

@@ -351,6 +351,47 @@ Claude created the **private** repo `IbrahimCart/streetball-moonshot` with the G
 - **Tested by me:** I ran it locally in Electron with my webcam and it works. (`npm start` was blocked by PowerShell's script setting on the new PC; `npm.cmd start` works.)
 - **Not tested:** the browser/website version, which isn't published yet. One thing to watch: the joystick and swipe distances are measured in picture widths, so with a wider picture, left/right moves may need a bit more arm movement. Settings > Hand camera > sensitivity can make up for it.
 
+## 2026-12-06: Step 4a, 2v2 and 3v3 against AI (branch `step-4a-team-games`)
+
+**Prompt:** "okay now i want to add the team game modes". Claude asked about scope and rules. I picked "Playable games first", and for the rules I said: "for the 3v3 make it streetball to 21, but the 2v2 make it make it take it to 21".
+
+- **2v2 and 3v3 are playable from the menu** (no longer "Coming soon"). You're locked to your own astronaut; your teammates and the other team are AI.
+- **Rules** (`src/sim/teamRules.js`, unit-tested):
+  - 3v3 is streetball to 21: after a basket, the other team gets the ball.
+  - 2v2 is make it, take it, to 21: the team that scores keeps the ball.
+  - Baskets are worth 2 or 3.
+  - After a steal or defensive rebound, the ball has to be taken back past the 3-point line. A basket scored without taking it back doesn't count, and the other team gets the ball.
+  - After every basket, the ball is checked at the top.
+  - The score panel shows you–them and whose ball it is.
+- **AI** (`src/sim/teamAI.js`, unit-tested; `src/team.js` turns it into stick input):
+  - AI players use the same movement, dribbling and shot meter as you. Each AI shooter lets go of the meter near the green zone, with a spread based on its skill.
+  - With the ball, the AI takes it back if needed, drives at the rim around its defender, shoots when open or close, passes to a more open teammate (you included), and doesn't hold the ball forever.
+  - Off the ball, it spreads to the wings, corners and top.
+  - On defense, each AI stays between its man and the hoop, reaches for steals, and jumps to contest shots.
+  - The nearest player on each team chases rebounds and loose balls.
+- **Teams:** your team wears white and orange, the other team navy and blue. Every astronaut has its own visor colour, number and body size.
+- **New controls** (all can be changed in Settings):
+  - E / controller A: pass (to the teammate you're facing or pushing toward), or call for the ball when a teammate has it.
+  - 1 / 2: pass to, or call, Teammate 1 / 2.
+  - X / controller B: steal on the ball handler, or block a shot just after it's released.
+  - Hand mode: a fist passes.
+  - Contested shots are less accurate.
+- **Smoke runs:** long scripted Electron checks stopped drawing when the window was covered by other windows (0 fps). For smoke runs only, `main.js` now keeps drawing (`backgroundThrottling` off and `disable-backgrounding-occluded-windows`). The real game is unchanged.
+- **Tested:**
+  - `npm test`: 116/116 (17 new).
+  - Electron 3v3 smoke check (`tests/smoke/team-check.js`, 25 s, you standing still): my pass reached Teammate 1; then 3 shots, 9 changes of ball holder, score 2–0; the ball never had two holders; 75 fps. The screenshot shows all six astronauts, the score panel and the new help line.
+  - 2v2: 4 players, the pass reached my teammate, 3 shots, score 0–2.
+  - The Freestyle smoke check still passes.
+- **Tested by me:** I played it and the game mode works. I sent a list of things to add (next entry).
+- **Not tested:**
+  - a full game to 21 and the end screen;
+  - steals and blocks by me;
+  - how fair or hard the AI feels.
+- **Not done yet:** the rest of step 4, each on its own branch:
+  - teammate orders (R/T + 1/2, double-team, screens, cuts) with speech bubbles;
+  - the "Teammate 1/2" labels over heads;
+  - the team-pick roster menu.
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).
