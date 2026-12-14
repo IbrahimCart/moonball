@@ -94,3 +94,10 @@ test('difficulty: easy / normal / hard, anything else is normal', async () => {
   assert.equal(sanitizeSettings({ gameplay: { difficulty: 'hard' } }).gameplay.difficulty, 'hard');
   assert.equal(sanitizeSettings({ gameplay: { difficulty: 'insane' } }).gameplay.difficulty, 'normal');
 });
+
+test('court: the Moon by default, one of the themes, anything else is the Moon', async () => {
+  const { sanitizeSettings, COURTS } = await import('../src/sim/settingsCore.js');
+  assert.equal(sanitizeSettings({}).gameplay.court, 'moon');
+  for (const c of COURTS) assert.equal(sanitizeSettings({ gameplay: { court: c } }).gameplay.court, c);
+  assert.equal(sanitizeSettings({ gameplay: { court: 'mars' } }).gameplay.court, 'moon');
+});
