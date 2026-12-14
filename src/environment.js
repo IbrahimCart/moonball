@@ -1,4 +1,5 @@
-// Builds the static world: court, hoop, fence, floodlights, city backdrop and sky.
+// Builds the static world: court, hoop, fence, floodlights, city backdrop and sky. The court theme
+// (Moon, Downtown, Jungle, ...) is put on top of it by src/themes.js, through the handles in `env`.
 // Two layouts: the half court (Freestyle, 2v2) and the full court (3v3) = the half court plus its
 // mirror image across the half-court line (a second hoop, a longer fence). env.setFullCourt() switches.
 import * as THREE from 'three';
@@ -22,7 +23,7 @@ const shadowy = (m, cast = true, receive = true) => {
 };
 
 export function buildEnvironment(scene) {
-  const env = { shadowLights: [], lampGlows: [], net: null };
+  const env = { shadowLights: [], lampGlows: [], net: null, fenceMats: [], layoutHooks: [], full: false };
 
   // ---------- sky ----------
   const sky = new THREE.Mesh(
@@ -36,6 +37,11 @@ export function buildEnvironment(scene) {
         mid: { value: new THREE.Color(0x2b2a5a) },
         horizon: { value: new THREE.Color(0xe0785a) },
         sunDir: { value: new THREE.Vector3(-0.6, 0.05, -0.8).normalize() },
+        glow: { value: new THREE.Color(1.0, 0.45, 0.2) },
+        glowAmt: { value: 0.55 },
+        stars: { value: 0.7 },
+        starLow: { value: 0.35 },
+        starCells: { value: 180 },
       },
       vertexShader: /* glsl */ `
         varying vec3 vDir;
@@ -44,7 +50,8 @@ export function buildEnvironment(scene) {
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }`,
       fragmentShader: /* glsl */ `
-        uniform vec3 top, mid, horizon, sunDir;
+        uniform vec3 top, mid, horizon, sunDir, glow;
+        uniform float glowAmt, stars, starLow, starCells;
         varying vec3 vDir;
         float hash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
         void main() {
@@ -53,18 +60,20 @@ export function buildEnvironment(scene) {
           col = mix(col, top, smoothstep(0.18, 0.75, h));
           // warm glow toward where the sun went down
           float s = max(dot(vDir, sunDir), 0.0);
-          col += vec3(1.0, 0.45, 0.2) * pow(s, 8.0) * 0.55 * (1.0 - smoothstep(0.0, 0.35, h));
-          // a few faint stars high up
-          vec3 cell = floor(vDir * 180.0);
-          float star = step(0.9975, hash(cell)) * smoothstep(0.35, 0.8, h);
-          col += vec3(star) * 0.7;
+          col += glow * pow(s, 8.0) * glowAmt * (1.0 - smoothstep(0.0, 0.35, h));
+          // stars (a few faint ones over the city; the whole sky full of them on the Moon)
+          vec3 cell = floor(vDir * starCells);
+          float star = step(0.9975 - stars * 0.0035, hash(cell)) * smoothstep(starLow, starLow + 0.45, h);
+          col += vec3(star) * min(1.0, stars) * (0.6 + 0.4 * hash(cell + 1.7));
           if (h < 0.0) col = mix(horizon * 0.35, horizon, smoothstep(-0.15, 0.0, h));
           gl_FragColor = vec4(col, 1.0);
         }`,
     })
   );
   scene.add(sky);
+  env.sky = sky.material.uniforms;
   scene.fog = new THREE.Fog(0x2a2440, 45, 160);
+  env.fog = scene.fog;
 
   // ---------- ground and court ----------
   const groundTex = makeGroundTexture();
@@ -78,6 +87,7 @@ export function buildEnvironment(scene) {
   );
   ground.rotation.x = -Math.PI / 2;
   scene.add(ground);
+  env.ground = ground;
 
   const courtTex = makeCourtTextures(2048);
   const court = shadowy(
@@ -147,8 +157,13 @@ export function buildEnvironment(scene) {
   buildHoop(farGroup, {}); // the far hoop (full court)
 
   // ---------- fence ----------
-  buildFence(halfGroup, COURT.fenceFrontZ);
-  buildFence(fullGroup, MIRROR - COURT.fenceBackZ);
+  const fenceHalf = new THREE.Group();
+  const fenceFull = new THREE.Group();
+  halfGroup.add(fenceHalf);
+  fullGroup.add(fenceFull);
+  buildFence(fenceHalf, COURT.fenceFrontZ, env);
+  buildFence(fenceFull, MIRROR - COURT.fenceBackZ, env);
+  env.fences = [fenceHalf, fenceFull];
 
   // far floodlights (full court only, no shadows: the near four already cast them)
   buildFloodlights(farGroup, { shadowLights: [], lampGlows: env.lampGlows }, [[-10.6, -8.5], [10.6, -8.5]], false);
@@ -157,22 +172,30 @@ export function buildEnvironment(scene) {
   env.setFullCourt = (on) => {
     halfGroup.visible = !on;
     fullGroup.visible = Boolean(on);
+    env.full = Boolean(on);
+    for (const f of env.layoutHooks) f(env.full);
   };
 
   // ---------- props ----------
-  buildProps(scene);
+  env.props = new THREE.Group();
+  scene.add(env.props);
+  buildProps(env.props);
 
   // ---------- floodlights ----------
   buildFloodlights(scene, env);
 
   // ---------- city ----------
-  buildCity(scene);
+  env.city = new THREE.Group();
+  scene.add(env.city);
+  buildCity(env.city);
 
   // ---------- ambient dusk light ----------
-  scene.add(new THREE.HemisphereLight(0x6a6fb0, 0x2a2020, 0.55));
+  env.hemi = new THREE.HemisphereLight(0x6a6fb0, 0x2a2020, 0.55);
+  scene.add(env.hemi);
   const dusk = new THREE.DirectionalLight(0xff9a66, 0.35);
   dusk.position.set(-60, 12, -80);
   scene.add(dusk);
+  env.sun = dusk;
 
   return env;
 }
@@ -266,14 +289,14 @@ function buildNet(scene) {
   return { mesh: net, rest: flat.map((p) => p.clone()), strands, rings };
 }
 
-function buildFence(scene, zf = COURT.fenceFrontZ) {
+function buildFence(scene, zf = COURT.fenceFrontZ, env = { fenceMats: [] }) {
   const linkTex = makeChainLinkTexture();
   const H = COURT.fenceHeight;
   const meshMat = (len) => {
     const t = linkTex.clone();
     t.needsUpdate = true;
     t.repeat.set(len / 0.11, H / 0.11);
-    return new THREE.MeshStandardMaterial({
+    const mat = new THREE.MeshStandardMaterial({
       map: t,
       alphaTest: 0.35,
       // with MSAA this keeps thin wire visible at a distance instead of vanishing
@@ -284,8 +307,11 @@ function buildFence(scene, zf = COURT.fenceFrontZ) {
       roughness: 0.45,
       color: 0xb8bcc4,
     });
+    env.fenceMats.push(mat);
+    return mat;
   };
   const postMat = new THREE.MeshStandardMaterial({ color: 0x6f747c, roughness: 0.5, metalness: 0.7 });
+  env.fenceMats.push(postMat);
 
   const fx = COURT.fenceX;
   const zb = COURT.fenceBackZ;

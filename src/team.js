@@ -41,8 +41,9 @@ const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  * @param o.youRole which role of the lineup you play (0 = Player 1); teammates take the others
  * @param o.sound   sound effects (whistle)
  * @param o.difficulty () => 'easy' | 'normal' | 'hard': how well the other team shoots (read live)
+ * @param o.onPlay  (kind, team) a play the crowd reacts to: 'score' | 'steal' | 'block' | 'win'
  */
-export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, onOver = () => {}, youRole = 0, sound = { whistle() {} }, difficulty = () => 'normal' }) {
+export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, onOver = () => {}, youRole = 0, sound = { whistle() {} }, difficulty = () => 'normal', onPlay = () => {} }) {
   const game = createGame(mode);
   const n = game.size;
   const all = [];
@@ -342,6 +343,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
         shot.blocked = true;
         counts.blocks[pl.team]++;
         looseWhy = 'Blocked shot';
+        onPlay('block', pl.team);
         lastTouch = pl.team;
         const ax = ball.p.x - pl.p.pos.x;
         const az = ball.p.z - pl.p.pos.z;
@@ -368,6 +370,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       pass = null;
       counts.steals[pl.team]++;
       looseWhy = `Steal: ${pl.isYou ? 'you' : pl.name}`;
+      onPlay('steal', pl.team);
       lastTouch = pl.team;
       pl.ai.stealCd = 0.8;
       rumble(0.3, 0.6, 160);
@@ -614,6 +617,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
         yourStats.pts += s.points;
       }
       if (s.assistFrom && s.assistFrom.isYou) yourStats.ast++;
+      onPlay(r.winner != null ? 'win' : 'score', r.winner != null ? r.winner : s.team);
       hud.shotResult(`${e.swish ? 'Swish' : 'Made'} +${s.points}${s.assistFrom ? ` · assist ${s.assistFrom.isYou ? 'you' : s.assistFrom.name}` : ''}`, ours);
       if (ours) rumble(0.25, 0.5, 180);
       if (r.winner != null) {

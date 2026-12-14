@@ -101,7 +101,78 @@ export function makeSound({ volume = () => 0.8 } = {}) {
     return ctx;
   }
 
+  /** A crowd cheer: a roar of noise that swells and fades, with a few rising "woo"s on top. */
+  function cheer(t) {
+    const noise = ctx.createBufferSource();
+    noise.buffer = noiseBuf;
+    noise.loop = true;
+    const band = ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.value = 1100;
+    band.Q.value = 0.6;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.09, t + 0.25);
+    g.gain.setValueAtTime(0.09, t + 0.9);
+    g.gain.linearRampToValueAtTime(0, t + 2.2);
+    noise.connect(band);
+    band.connect(g);
+    g.connect(master);
+    noise.start(t);
+    noise.stop(t + 2.3);
+    for (let i = 0; i < 6; i++) {
+      const o = ctx.createOscillator();
+      o.type = 'triangle';
+      const f0 = 500 + Math.random() * 400;
+      const t0 = t + Math.random() * 0.5;
+      o.frequency.setValueAtTime(f0, t0);
+      o.frequency.linearRampToValueAtTime(f0 * 1.5, t0 + 0.4);
+      o.frequency.linearRampToValueAtTime(f0 * 1.2, t0 + 1.1);
+      const og = ctx.createGain();
+      og.gain.setValueAtTime(0, t0);
+      og.gain.linearRampToValueAtTime(0.012, t0 + 0.1);
+      og.gain.linearRampToValueAtTime(0, t0 + 1.1);
+      o.connect(og);
+      og.connect(master);
+      o.start(t0);
+      o.stop(t0 + 1.2);
+    }
+  }
+
+  /** A crowd boo: many low voices on an "oo" sound. */
+  function boo(t) {
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'bandpass';
+    lp.frequency.value = 330;
+    lp.Q.value = 1.4;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.06, t + 0.35);
+    g.gain.setValueAtTime(0.06, t + 1.1);
+    g.gain.linearRampToValueAtTime(0, t + 1.8);
+    lp.connect(g);
+    g.connect(master);
+    for (let i = 0; i < 9; i++) {
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      const f = 95 + Math.random() * 80;
+      o.frequency.setValueAtTime(f * 1.05, t);
+      o.frequency.linearRampToValueAtTime(f * 0.92, t + 1.8);
+      o.connect(lp);
+      o.start(t + Math.random() * 0.15);
+      o.stop(t + 1.9);
+    }
+  }
+
   return {
+    /** the crowd: 'cheer' | 'boo' (null: nothing) */
+    crowd(kind) {
+      const v = Math.max(0, Math.min(1, volume()));
+      if (!kind || v <= 0 || !ready()) return;
+      master.gain.value = v;
+      if (kind === 'cheer') cheer(ctx.currentTime + 0.05);
+      else boo(ctx.currentTime + 0.05);
+    },
     /** @param kind 'short' (a basket) | 'double' (out of bounds) | 'long' (shot clock, end of game) */
     whistle(kind = 'short') {
       const v = Math.max(0, Math.min(1, volume()));

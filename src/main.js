@@ -12,6 +12,8 @@ import { makeBallMachine } from './ballMachine.js';
 import { makeHandMode, listCameras } from './handMode.js';
 import { makeSettingsUI } from './settingsUI.js';
 import { buildEnvironment } from './environment.js';
+import { makeCrowd } from './crowd.js';
+import { makeThemes } from './themes.js';
 import { makeCameraRig } from './camera.js';
 import { applyQuality } from './quality.js';
 import { makeFpsMeter } from './fps.js';
@@ -40,6 +42,9 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 
 const scene = new THREE.Scene();
 const env = buildEnvironment(scene);
+const crowd = makeCrowd(scene, env); // astronaut fans around the court
+const themes = makeThemes(scene, env, crowd); // Moon (default), Downtown, Jungle, Tokyo, Miami
+themes.set(settings.gameplay.court);
 const rig = makeCameraRig(renderer);
 const fps = makeFpsMeter(fpsEl);
 const hud = makeHud();
@@ -118,7 +123,10 @@ function startMode(m, youRole = 0) {
   player.faceTarget = null;
   player.lookAt = null;
   if (isTeamMode(m)) {
-    teamGame = makeTeamGame({ scene, mode: m, you: player, ball, hud, rumble, youRole, sound, difficulty: () => settings.gameplay.difficulty, onOver: () => openMenu({ over: true }) });
+    teamGame = makeTeamGame({ scene, mode: m, you: player, ball, hud, rumble, youRole, sound, difficulty: () => settings.gameplay.difficulty, onPlay: (kind, team) => {
+      crowd.react(kind, team);
+      sound.crowd(kind === 'win' || kind === 'score' ? (team === 0 ? 'cheer' : 'boo') : team === 0 ? 'cheer' : null);
+    }, onOver: () => openMenu({ over: true }) });
   } else {
     player.setLook(YOU_LOOK, null); // back to your own astronaut, average ratings
     player.placeAt(0, 2.5);
@@ -305,6 +313,7 @@ function applySettings(path = '') {
   rig.setOptions({ fov: g.fov, followDistance: settings.camera.followDistance, followHeight: settings.camera.followHeight });
   if (!path || path === 'camera.view' || path === 'camera') rig.setView(settings.camera.view);
   player.faceRim = settings.gameplay.faceRim;
+  if (themes.current !== settings.gameplay.court) themes.set(settings.gameplay.court);
   hands.applySettings();
   if (settings.hands.deviceId !== lastDeviceId) {
     lastDeviceId = settings.hands.deviceId;
@@ -338,6 +347,8 @@ applySettings();
 const scripted = { forward: 0, right: 0, sprint: false, shootDown: false, shootUp: false, crossover: false, behindBack: false, flick: null, pass: false, active: false };
 window.__streetball = {
   setQuality,
+  themes, // themes.set("jungle")
+  crowd,
   startMode, // e.g. startMode('freestyle'); scripted input also skips the menu
   openMenu,
   resumeGame,
@@ -487,6 +498,8 @@ renderer.setAnimationLoop((timestamp) => {
   anchor.set(player.pos.x, 1.6, player.pos.z);
   hud.setMeter(settings.gameplay.showMeter ? player.meter() : null, anchor, rig.camera, player.contest, player.greenScale);
   hud.update(dt);
+  crowd.update(dt);
+  themes.update(dt);
 
   renderer.render(scene, rig.camera);
   fps.tick();

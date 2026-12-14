@@ -228,6 +228,7 @@ export function makeSettingsUI({ settings, onChange, getRawPad, hands, listCamer
 
   function buildGameplay() {
     return [
+      select('Court', 'gameplay.court', [['moon', 'The Moon'], ['downtown', 'Downtown'], ['jungle', 'Jungle'], ['tokyo', 'Tokyo'], ['miami', 'Miami rooftop']], 'Where you play'),
       range('Sound volume', 'gameplay.volume', (v) => `${Math.round(v * 100)}%`, 'The referee\'s whistle'),
       select('Difficulty', 'gameplay.difficulty', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], 'How well the other team shoots (2v2 / 3v3)'),
       toggle('Face the rim when you stop', 'gameplay.faceRim', 'With the ball, your player turns back to the basket'),
