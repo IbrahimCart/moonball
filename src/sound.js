@@ -1,13 +1,12 @@
 // Sound effects, all made in code with Web Audio (no sound files).
-// whistle(): a referee's whistle. Basketball referees blow a pealess whistle (three small chambers,
-// no ball inside). Each chamber sings its own high note, about 2.6, 2.9 and 3.3 kHz; together they
-// beat against each other, which gives the harsh, buzzing shrill of a real whistle instead of a clean
-// beep. A touch of breath noise sits on top, the pitch jumps up a little as the blast starts, and the
-// blast stops sharply when the breath stops.
+// whistle(): a referee's whistle: one clear high note (about 3 kHz) with a soft overtone an octave up,
+// a slight wobble from the breath, a touch of breath noise, a small pitch jump as the blast starts and a
+// sharp stop. (It used to be three close notes like a pealess whistle's chambers, but they beat against
+// each other about 300 times a second, which sounded like a buzz: owner, 2026-12-13.)
 // Loudness follows Settings > Gameplay > Sound volume.
 
 /** the three chamber notes (Hz) */
-export const WHISTLE_TONES = Object.freeze([2650, 2950, 3320]);
+export const WHISTLE_TONES = Object.freeze([3000, 6000]); // the note and its octave (no beating)
 
 /**
  * One blast into any audio context (a live one, or an OfflineAudioContext for checks).
@@ -30,13 +29,13 @@ export function whistleBlast(ctx, out, t0, len, loud, noiseBuf) {
     o.frequency.setValueAtTime(f * 0.94, t0);
     o.frequency.exponentialRampToValueAtTime(f, t0 + 0.035);
     const wob = ctx.createOscillator();
-    wob.frequency.value = 5.5 + i * 1.7;
+    wob.frequency.value = 5.5; // (the same wobble on both, so they stay in tune)
     const wobGain = ctx.createGain();
-    wobGain.gain.value = f * 0.004;
+    wobGain.gain.value = f * 0.003;
     wob.connect(wobGain);
     wobGain.connect(o.frequency);
     const g = ctx.createGain();
-    g.gain.value = [1, 0.8, 0.55][i];
+    g.gain.value = [1, 0.18][i];
     o.connect(g);
     g.connect(sum);
     nodes.push(o, wob);
@@ -47,16 +46,16 @@ export function whistleBlast(ctx, out, t0, len, loud, noiseBuf) {
   noise.loop = true;
   const band = ctx.createBiquadFilter();
   band.type = 'bandpass';
-  band.frequency.value = 2900;
+  band.frequency.value = 3000;
   band.Q.value = 1.2;
   const breath = ctx.createGain();
-  breath.gain.value = 0.35;
+  breath.gain.value = 0.18;
   noise.connect(band);
   band.connect(breath);
   breath.connect(sum);
   nodes.push(noise);
   // envelope: a quick attack, held, and a sharp stop
-  const peak = 0.09 * loud;
+  const peak = 0.11 * loud;
   sum.gain.setValueAtTime(0, t0);
   sum.gain.linearRampToValueAtTime(peak, t0 + 0.02);
   sum.gain.setValueAtTime(peak, t0 + len - 0.03);
@@ -139,12 +138,12 @@ export function makeSound({ volume = () => 0.8 } = {}) {
     }
   }
 
-  /** A crowd boo: many low voices on an "oo" sound. */
+  /** A crowd boo: many low voices on an "oo" sound (soft triangle waves, filtered: no buzz). */
   function boo(t) {
     const lp = ctx.createBiquadFilter();
-    lp.type = 'bandpass';
-    lp.frequency.value = 330;
-    lp.Q.value = 1.4;
+    lp.type = 'lowpass';
+    lp.frequency.value = 420;
+    lp.Q.value = 0.5;
     const g = ctx.createGain();
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(0.06, t + 0.35);
@@ -154,7 +153,7 @@ export function makeSound({ volume = () => 0.8 } = {}) {
     g.connect(master);
     for (let i = 0; i < 9; i++) {
       const o = ctx.createOscillator();
-      o.type = 'sawtooth';
+      o.type = 'triangle';
       const f = 95 + Math.random() * 80;
       o.frequency.setValueAtTime(f * 1.05, t);
       o.frequency.linearRampToValueAtTime(f * 0.92, t + 1.8);
