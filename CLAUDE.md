@@ -53,6 +53,6 @@ This replaces the brief's dusk-city look:
 - `npm start`: run in Electron
 - `npm run serve`: `py -m http.server 8000`, then open http://localhost:8000/
 - `npm test`: unit tests (`node --test tests/`), no browser needed
-- `npm run dist`: Windows installer into `dist\`
+- `npm run dist`: Windows installer into `dist\` (`dist\Moonball-Setup-<version>.exe`; config in `package.json` "build"; Three.js add-ons are added as a file set because electron-builder drops `examples` folders)
 - `npm run build:web`: web version into `web\` (gitignored; `scripts/build-web.mjs` copies `index.html`, `src/` and the used Three.js files into `web/vendor/three/`, rewrites the import map and recomputes its CSP hash). `npm run serve:web` serves it on 127.0.0.1:8001. To run the smoke checks against it at full speed: add `$env:STREETBALL_PAGE='web/index.html'` (dev only). Hosting it anywhere needs the owner's yes.
 - Step 8 note: exclude `web/`, `scripts/` and `tests/` from the electron-builder package.

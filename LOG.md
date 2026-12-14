@@ -734,6 +734,17 @@ Prompt (summary): no steal animation (reaching, playing the passing lane); no wa
 - **Tested:** Electron screenshot with all six players bunched within about 2 m: the ring is clearly visible under you (#23).
 - **Not tested:** the arrow from a camera that sees your front (in the check you faced away from the camera).
 
+## 2026-12-13: Windows installer (branch `step-5a-installer`)
+- **Owner's ask:** build the Windows installer promised in the week 5 plan ("Do both").
+- **Change:**
+  - `package.json` now has an electron-builder config: an NSIS installer for 64-bit Windows (choose the install folder, per user, no admin), built from the local Electron (`electronDist`), packing only the game files (`main.js`, `preload.js`, `app-path.js`, `settings-core.js`, `index.html`, `src/`, `vendor/`, no tests, scripts, web build or reference).
+  - **Bug found and fixed:** electron-builder leaves out every `examples` folder in packages, which removed the two Three.js add-ons the game imports (`OrbitControls`, `BufferGeometryUtils`). The installed game showed its menu but the game itself never started. They are now copied in as a file set.
+  - The smoke harness works in the installed app too: it saves its screenshot and log next to the settings, because the app can't write inside its own package.
+  - electron-builder downloaded its NSIS and 7-Zip build tools into its cache on the first build.
+- **Output:** `dist/Moonball-Setup-0.1.0.exe`, 127 MB (gitignored, not uploaded). Not code-signed, so Windows SmartScreen will warn when it runs. The default Electron icon is used.
+- **Tested:** the packaged app (`dist/win-unpacked`, data kept in `.userdata/packaged`) ran `team-check`: a 3v3 against AI, 0-2 after 22 s, score box and your ring showing, no page errors.
+- **Not tested:** running the installer itself (install, Start menu shortcut, uninstall), hand mode and a controller in the installed app.
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).

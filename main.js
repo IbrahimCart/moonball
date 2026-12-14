@@ -85,16 +85,21 @@ function createWindow(settings) {
   // Dev-only smoke test: `$env:STREETBALL_SMOKE=1; npm start` loads the page, prints page errors,
   // saves a screenshot to smoke.png in the project folder, then quits.
   if (process.env.STREETBALL_SMOKE) {
+    // the installed game has no console: it also writes the log next to its settings
+    const say = (m) => {
+      console.log(m);
+      if (app.isPackaged) require('fs').appendFileSync(path.join(app.getPath('userData'), 'smoke-log.txt'), m + '\n');
+    };
     win.webContents.on('console-message', (e) => {
-      if (e.level === 'error' || e.level === 'warning') console.log(`[page ${e.level}] ${e.message}`);
+      if (e.level === 'error' || e.level === 'warning') say(`[page ${e.level}] ${e.message}`);
     });
-    win.webContents.on('did-fail-load', (_e, code, desc, url) => console.log(`[smoke] load failed ${code} ${desc} ${url}`));
+    win.webContents.on('did-fail-load', (_e, code, desc, url) => say(`[smoke] load failed ${code} ${desc} ${url}`));
     // Optional: STREETBALL_SMOKE_JS runs in the page before the screenshot; STREETBALL_SMOKE_OUT names the file.
     // A watchdog makes sure a stuck run always ends (and says where it got stuck).
     let stage = 'loading page';
     const limit = (Number(process.env.STREETBALL_SMOKE_WAIT) || 3000) + 30000;
     setTimeout(() => {
-      console.log(`[smoke] TIMEOUT after ${Math.round(limit / 1000)} s, stuck at: ${stage}`);
+      say(`[smoke] TIMEOUT after ${Math.round(limit / 1000)} s, stuck at: ${stage}`);
       app.exit(2);
     }, limit).unref();
     win.webContents.once('did-finish-load', () => {
@@ -110,12 +115,15 @@ function createWindow(settings) {
         stage = 'taking the screenshot';
         const img = await win.webContents.capturePage();
         const out = (process.env.STREETBALL_SMOKE_OUT || 'smoke').replace(/[^\w-]/g, '');
-        await fs.writeFile(path.join(__dirname, `${out}.png`), img.toPNG());
+        // (the installed game can't write inside its own package: it saves next to its settings)
+        const outDir = app.isPackaged ? app.getPath('userData') : __dirname;
+        await fs.writeFile(path.join(outDir, `${out}.png`), img.toPNG());
         stage = 'reading the HUD';
         const text = await win.webContents.executeJavaScript(
           '[document.getElementById("info").textContent, document.getElementById("fps")?.textContent].join(" | ")'
         );
-        console.log(`[smoke] loaded OK; HUD says: ${text}`);
+        say(`[smoke] loaded OK; HUD says: ${text}`);
+        if (app.isPackaged) await fs.writeFile(path.join(outDir, `${out}.txt`), `loaded OK; HUD says: ${text}\n`);
         stage = 'quitting';
         app.quit();
       }, 4000);
