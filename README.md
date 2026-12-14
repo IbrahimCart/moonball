@@ -156,4 +156,6 @@ The camera is only used after you switch hand mode on. Nothing is recorded or se
 
 ## Credits
 
+- Crowd sound: 30 s from "LUCHA-004" by GAVOSNAYA, https://freesound.org/s/811931/ (CC BY-NC 4.0: credit the author, no commercial use). A lucha libre crowd at Arena Coliseo, Mexico City, cut where the announcer is quiet. Because of this license Moonball must not be sold while this sound is in it.
+
 - Referee whistle: "Referee whistle blow, gymnasium" by SpliceSound, https://freesound.org/s/218318/ (CC0 1.0, public domain). Cut into the game's calls in `src/sim/whistleCut.js`.

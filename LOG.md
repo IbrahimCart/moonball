@@ -816,6 +816,7 @@ Prompt (summary): no steal animation (reaching, playing the passing lane); no wa
 **Owner's ask:** "i want a slight crowd sound."
 - **Change:** a quiet background murmur of the crowd talking (`crowdMurmur` in `src/sound.js`, made in code): a soft low rumble plus eight chattering "voices" (noise through narrow vowel-like filters that drift, swelling at speaking rhythm), breathing slowly. On while a game is on screen, fading out in menus and Settings; follows Sound volume.
 - **Tested:** rendered offline at the default volume: the murmur alone is -41.4 dBFS RMS, about 17 dB under the whistle (sent to the owner as crowd-murmur.wav). A 2v2 with the murmur on ran with no errors. `npm test` 173/173.
+- **Then:** the owner heard the made-in-code murmur as "super distorted" and chose a real recording: Freesound 811931 "LUCHA-004" by GAVOSNAYA (CC BY-NC 4.0; 5 min 45 s, 5 channels, 237 MB). Its channel 5 is the announcer's own mic, so the 30 s with the steadiest crowd and that mic quiet (12.5–42.5 s) became `src/sounds/crowd-loop.wav` (mono, 24 kHz, 1.4 MB, end blended into start). In the game it loops at 0.1 x Sound volume: about -44 to -50 dBFS RMS at the default volume, roughly 20 dB under the whistle (rendered as crowd-in-game.wav for the owner). A 2v2 ran with it, no errors.
 - **Not tested:** how it sounds to a person.
 
 ## Credits

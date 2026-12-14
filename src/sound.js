@@ -11,8 +11,9 @@ import { cutWhistle } from './sim/whistleCut.js';
 
 /** the recording, relative to the page (index.html) */
 export const WHISTLE_FILE = './src/sounds/referee-whistle.wav';
-/** the crowd murmur's level (slight: well under the whistle and the cheers) */
-export const MURMUR_LEVEL = 0.08;
+/** the crowd recording (looped under the game) and its level: slight, well under the whistle */
+export const CROWD_FILE = './src/sounds/crowd-loop.wav';
+export const MURMUR_LEVEL = 0.1;
 /** the recording's level in the game (its peak is about -4 dBFS; this puts it near the old whistle's -15) */
 export const WHISTLE_LEVEL = 0.3;
 
@@ -93,85 +94,25 @@ export function whistleBlast(ctx, out, t0, len, loud, noiseBuf) {
 }
 
 /**
- * The crowd's murmur: a quiet, steady background of many people talking in the stands. Made in code:
- * a soft low rumble of noise, and eight "voices" (noise through a narrow filter at a vowel-like pitch
- * that drifts slowly) that swell and fade at speaking rhythm (3-5 times a second), each on its own
- * timing, so it sounds like chatter rather than a hiss. The whole thing breathes very slowly.
- * @param ctx  AudioContext / OfflineAudioContext
- * @param out  node to connect to
- * @returns {gain, stop()}: the murmur's own level (0..1 by ramping gain.gain) and a way to end it
+ * The crowd's background sound: a real recording, looped. "LUCHA-004" by GAVOSNAYA on Freesound
+ * (freesound.org/s/811931, CC BY-NC 4.0: credit the author, no commercial use), a lucha libre crowd at
+ * Arena Coliseo, Mexico City. src/sounds/crowd-loop.wav is 30 s of it picked where the announcer's
+ * own mic is quiet, mono, with its end blended into its start so it loops seamlessly.
+ * @returns {gain, stop()}: the loop's own level (ramp gain.gain) and a way to end it
  */
-export function crowdMurmur(ctx, out) {
-  // 4 s of noise, so the loop doesn't repeat audibly
-  const len = ctx.sampleRate * 4;
-  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+export async function crowdLoop(ctx, out, url = CROWD_FILE) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`crowd: ${res.status}`);
+  const buf = await ctx.decodeAudioData(await res.arrayBuffer());
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  src.loop = true;
   const level = ctx.createGain();
   level.gain.value = 0;
+  src.connect(level);
   level.connect(out);
-  const nodes = [];
-  const noise = (offset) => {
-    const n = ctx.createBufferSource();
-    n.buffer = buf;
-    n.loop = true;
-    nodes.push([n, offset]);
-    return n;
-  };
-  const lfo = (freq, depth, target, phase = 0) => {
-    const o = ctx.createOscillator();
-    o.frequency.value = freq;
-    const g = ctx.createGain();
-    g.gain.value = depth;
-    o.connect(g);
-    g.connect(target);
-    nodes.push([o, phase]);
-  };
-  // the slow swell of the whole crowd
-  const swell = ctx.createGain();
-  swell.gain.value = 1;
-  swell.connect(level);
-  lfo(0.07, 0.18, swell.gain);
-  // a low rumble: the room full of people
-  const rumble = noise(0);
-  const lp = ctx.createBiquadFilter();
-  lp.type = 'lowpass';
-  lp.frequency.value = 900;
-  const hp = ctx.createBiquadFilter();
-  hp.type = 'highpass';
-  hp.frequency.value = 150;
-  const rg = ctx.createGain();
-  rg.gain.value = 0.35;
-  rumble.connect(lp);
-  lp.connect(hp);
-  hp.connect(rg);
-  rg.connect(swell);
-  // chatter: voices at vowel-like pitches, each talking at its own rhythm
-  for (let i = 0; i < 8; i++) {
-    const v = noise((i * 0.47) % 4);
-    const f = ctx.createBiquadFilter();
-    f.type = 'bandpass';
-    f.frequency.value = 320 + ((i * 137) % 600);
-    f.Q.value = 5;
-    lfo(0.2 + (i % 4) * 0.13, 120, f.frequency, i); // the vowel drifts
-    const g = ctx.createGain();
-    g.gain.value = 0.55;
-    lfo(3 + ((i * 0.61) % 2), 0.5, g.gain, i * 0.3); // syllables
-    v.connect(f);
-    f.connect(g);
-    g.connect(swell);
-  }
-  const t0 = ctx.currentTime;
-  for (const [n, offset] of nodes) {
-    if (n.buffer) n.start(t0, offset);
-    else n.start(t0 + offset * 0.01);
-  }
-  return {
-    gain: level.gain,
-    stop(at = ctx.currentTime) {
-      for (const [n] of nodes) n.stop(at);
-    },
-  };
+  src.start(ctx.currentTime, Math.random() * buf.duration); // (somewhere in the loop each time)
+  return { gain: level.gain, stop: (at = ctx.currentTime) => src.stop(at) };
 }
 
 /** one second of white noise for a context */
@@ -279,7 +220,7 @@ export function makeSound({ volume = () => 0.8 } = {}) {
 
   return {
     /**
-     * The crowd's background murmur, slight: on while a game is on screen, off in menus. Call every
+     * The crowd's background sound (a recording), slight: on while a game is on screen, off in menus. Call every
      * frame; it only changes when on/off or the volume changes (and fades in and out).
      */
     murmur(on) {
@@ -290,8 +231,19 @@ export function makeSound({ volume = () => 0.8 } = {}) {
       if (!ctx) return;
       murmurOn = want;
       master.gain.value = v;
-      if (want && !murmur) murmur = crowdMurmur(ctx, master);
-      if (murmur) {
+      if (want && !murmur) {
+        murmur = 'loading';
+        crowdLoop(ctx, master)
+          .then((m) => {
+            murmur = m;
+            murmurOn = !murmurOn; // (apply the current on/off on the next call)
+          })
+          .catch((e) => {
+            murmur = null;
+            console.warn(`[sound] no crowd sound: ${e.message}`);
+          });
+      }
+      if (murmur && murmur !== 'loading') {
         const t = ctx.currentTime;
         murmur.gain.cancelScheduledValues(t);
         murmur.gain.setValueAtTime(murmur.gain.value, t);
