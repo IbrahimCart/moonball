@@ -7,3 +7,6 @@ smoke*.png
 .DS_Store
 Thumbs.db
 .publish/
+
+# full-size downloaded recordings the game sounds were cut from (too big to ship or push)
+sound-sources/
