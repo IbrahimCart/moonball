@@ -812,6 +812,12 @@ Prompt (summary): no steal animation (reaching, playing the passing lane); no wa
 - **Tested:** `npm test` 173/173 (new `tests/whistleCut.test.mjs`: finds the blast, the three calls have the right lengths, end faded out, no clipping). Electron: the calls rendered offline (sent to the owner as whistle-recording.wav); a 2v2 basket blew the whistle with no fallback warning.
 - **Not tested:** how it sounds to a person (the owner listens); the boo change by ear.
 
+## 2026-12-13: Crowd murmur (step 6j, branch `step-6j-crowd-murmur`)
+**Owner's ask:** "i want a slight crowd sound."
+- **Change:** a quiet background murmur of the crowd talking (`crowdMurmur` in `src/sound.js`, made in code): a soft low rumble plus eight chattering "voices" (noise through narrow vowel-like filters that drift, swelling at speaking rhythm), breathing slowly. On while a game is on screen, fading out in menus and Settings; follows Sound volume.
+- **Tested:** rendered offline at the default volume: the murmur alone is -41.4 dBFS RMS, about 17 dB under the whistle (sent to the owner as crowd-murmur.wav). A 2v2 with the murmur on ran with no errors. `npm test` 173/173.
+- **Not tested:** how it sounds to a person.
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).

@@ -570,6 +570,7 @@ renderer.setAnimationLoop((timestamp) => {
   anchor.set(me.pos.x, 1.6, me.pos.z);
   hud.setMeter(settings.gameplay.showMeter ? me.meter() : null, anchor, rig.camera, me.contest, me.greenScale);
   hud.update(dt);
+  sound.murmur(Boolean(mode) && !settingsUI.isOpen); // the crowd talking in the stands (quiet in menus)
   crowd.update(dt);
   themes.update(dt);
 
