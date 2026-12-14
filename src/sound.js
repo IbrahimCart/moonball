@@ -13,7 +13,7 @@ import { cutWhistle } from './sim/whistleCut.js';
 export const WHISTLE_FILE = './src/sounds/referee-whistle.wav';
 /** the crowd recording (looped under the game) and its level: slight, well under the whistle */
 export const CROWD_FILE = './src/sounds/crowd-loop.wav';
-export const MURMUR_LEVEL = 0.1;
+export const MURMUR_LEVEL = 0.05;
 /** the recording's level in the game (its peak is about -4 dBFS; this puts it near the old whistle's -15) */
 export const WHISTLE_LEVEL = 0.3;
 

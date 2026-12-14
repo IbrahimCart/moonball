@@ -139,7 +139,7 @@ function startMode(m, youRole = 0, netOpts = null) {
       difficulty: () => settings.gameplay.difficulty,
       onPlay: (kind, team) => {
         crowd.react(kind, team);
-        sound.crowd(kind === 'win' || kind === 'score' ? (team === 0 ? 'cheer' : 'boo') : team === 0 ? 'cheer' : null);
+        // (no cheer or boo sound: the crowd's sound stays at one steady level, owner 2026-12-13)
         n.onPlay?.(kind, team);
       },
       onOver: () => {
