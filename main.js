@@ -6,12 +6,13 @@ const path = require('path');
 const fs = require('fs/promises');
 const { resolveAppPath, APP_HOST } = require('./app-path');
 const { loadSettingsCore } = require('./settings-core');
+const { makeNet } = require('./net-main');
 
 // During development (`npm start`), keep Electron's data folder inside the project
 // instead of %AppData%. The installed game uses the normal per-user folder.
 if (!app.isPackaged) {
   // scripted smoke checks get their own folder so they never change the owner's settings
-  app.setPath('userData', path.join(__dirname, '.userdata', process.env.STREETBALL_SMOKE ? 'smoke' : ''));
+  app.setPath('userData', path.join(__dirname, '.userdata', process.env.STREETBALL_SMOKE ? `smoke${(process.env.STREETBALL_SMOKE_ID || '').replace(/\W/g, '')}` : ''));
 }
 
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
@@ -193,6 +194,28 @@ app.whenReady().then(async () => {
     if (win) win.setFullScreen(Boolean(on));
     return Boolean(on);
   });
+
+  // Same-WiFi multiplayer (net-main.js): host, find and join games; messages relayed to the page.
+  let netPage = null; // the page that uses the network
+  // (dev checks only: STREETBALL_LAN_LOOPBACK=1 hosts on 127.0.0.1, so no firewall prompt)
+  const net = makeNet((channel, payload) => {
+    if (netPage && !netPage.isDestroyed()) netPage.send(channel, payload);
+  }, { loopback: !app.isPackaged && Boolean(process.env.STREETBALL_LAN_LOOPBACK) });
+  const netCall = (fn) => (event, arg) => {
+    if (!fromApp(event)) return null;
+    netPage = event.sender;
+    return fn(arg && typeof arg === 'object' ? arg : {});
+  };
+  ipcMain.handle('net:host', netCall((a) => net.host(a)));
+  ipcMain.handle('net:join', netCall((a) => net.join(a)));
+  ipcMain.handle('net:find', netCall((a) => net.find(Boolean(a.on))));
+  ipcMain.handle('net:stop', netCall(() => net.stop()));
+  ipcMain.handle('net:kick', netCall((a) => net.kick(a.id)));
+  ipcMain.handle('net:info', netCall((a) => net.setInfo(a)));
+  ipcMain.on('net:send', (event, arg) => {
+    if (fromApp(event) && arg && typeof arg === 'object') net.out(arg);
+  });
+  app.on('before-quit', () => net.stop());
 
   const settings = await loadSettings();
   createWindow(settings);

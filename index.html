@@ -48,6 +48,42 @@
       <button type="button" class="back">Back</button>
     </div>
   </div>
+  <div id="lan">
+    <div class="panel">
+      <div class="home">
+        <h1>Multi<span>player</span></h1>
+        <p class="sub">Play with friends on the same WiFi. Empty spots are played by AI.</p>
+        <label class="field">Your name <input class="name" type="text" maxlength="16" placeholder="Your name" autocomplete="off" spellcheck="false"></label>
+        <div class="row">
+          <button type="button" data-hostmode="2v2" class="small sel">2v2</button>
+          <button type="button" data-hostmode="3v3" class="small">3v3</button>
+          <button type="button" class="host"><b>Host a game</b><small>Friends join you</small></button>
+        </div>
+        <h2>Games on your WiFi</h2>
+        <div class="found"></div>
+        <div class="row">
+          <input class="addr" type="text" placeholder="or type the host's address, like 192.168.1.20" autocomplete="off" spellcheck="false">
+          <button type="button" class="join small">Join</button>
+        </div>
+        <button type="button" class="back">Back</button>
+      </div>
+      <div class="lobby" hidden>
+        <h2></h2>
+        <p class="addr-line"></p>
+        <div class="row modes">
+          <button type="button" data-lanmode="2v2" class="small">2v2</button>
+          <button type="button" data-lanmode="3v3" class="small">3v3</button>
+        </div>
+        <p class="sub">Click a spot to play it. Empty spots are AI. The host plays for the Moon team.</p>
+        <div class="seats"></div>
+        <div class="row">
+          <button type="button" class="start"><b>Start</b></button>
+          <button type="button" class="leave">Leave</button>
+        </div>
+      </div>
+      <p class="status"></p>
+    </div>
+  </div>
   <div id="menu" class="on">
     <div class="panel">
       <h1>Moon<span>ball</span></h1>
@@ -56,6 +92,7 @@
       <button type="button" data-mode="freestyle"><b>Freestyle</b><small>Dribble and shoot around. Ball machine passes you the ball.</small></button>
       <button type="button" data-mode="2v2"><b>2v2</b><small>You and a teammate against two. Make it, take it, to 21.</small></button>
       <button type="button" data-mode="3v3"><b>3v3</b><small>You and two teammates against three. Streetball to 21.</small></button>
+      <button type="button" data-action="lan"><b>Multiplayer</b><small>Play 2v2 or 3v3 with friends on the same WiFi. AI fills the empty spots.</small></button>
       <button type="button" data-action="settings"><b>Settings</b><small>Controls, controller, hand camera, graphics, game camera</small></button>
       <p class="keys">Arrow keys / D-pad to choose · Enter / A to select · Esc / Menu button to pause and come back here (Esc again resumes)</p>
     </div>

@@ -55,7 +55,7 @@ export const DEFAULTS = Object.freeze({
   camera: { view: 0, followDistance: 1, followHeight: 1 },
   controls: { keys: fromList(KEY_ACTIONS), pad: fromList(PAD_ACTIONS), deadzone: 0.2, vibration: true },
   hands: { deviceId: '', mirror: true, preview: true, stickRadius: 0.11, swipeSpeed: 1.4, pinchOn: 0.28, shotLag: 0.06 },
-  gameplay: { faceRim: true, showMeter: true, showHelp: true, volume: 0.8, difficulty: 'normal', court: 'moon' },
+  gameplay: { faceRim: true, showMeter: true, showHelp: true, volume: 0.8, difficulty: 'normal', court: 'moon', name: '' },
 });
 
 /** Court themes (src/themes.js), Moon first (the default). */
@@ -141,6 +141,8 @@ export function sanitizeSettings(input) {
       volume: num(volume, 'gameplay.volume', D.gameplay.volume),
       difficulty: ['easy', 'normal', 'hard'].includes(gp.difficulty) ? gp.difficulty : D.gameplay.difficulty,
       court: COURTS.includes(gp.court) ? gp.court : D.gameplay.court,
+      // your name in multiplayer games (letters, digits, spaces and . _ ' - ; 16 at most)
+      name: String(gp.name ?? '').replace(/[^\p{L}\p{N} ._'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16),
     },
   };
 }

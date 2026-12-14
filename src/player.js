@@ -77,6 +77,44 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
    * @param input {forward, right, sprint, shootDown, shootUp}  forward/right in camera space, -1..1
    * @param camYaw  camera yaw so movement is relative to the view
    */
+  /** Pose and place the model from the state (also used on its own to draw a player in a
+   *  multiplayer game you joined: the host plays the game, this PC only draws it). */
+  function pose(dt, ballY) {
+    rig.root.position.copy(p.pos);
+    rig.root.rotation.y = p.facing;
+    anim.update(dt, {
+      vel: p.vel,
+      facing: p.facing,
+      hasBall: p.hasBall,
+      dribble: p.hasBall && !p.charging && !p.finish,
+      hand: p.move ? p.move.from : p.hand,
+      moveFrom: p.move ? p.move.from : p.hand,
+      move: p.move && p.hasBall ? movePose(p.move.kind, p.move.t) : null,
+      ballY,
+      charging: p.charging,
+      chargeTime: p.chargeTime,
+      meter: p.charging ? meterValue(p.chargeTime) : 0,
+      released: p.justReleased,
+      jump: p.jump,
+      handsUp: p.handsUp && !p.hasBall,
+      rebound: p.rebJump && p.jump > 0,
+      screen: p.screening && !p.hasBall,
+      boxOut: p.boxOut && !p.hasBall && p.jump === 0,
+      finish: p.finish ? { kind: p.finish.kind, air: p.finish.phase === 'air', done: Boolean(p.finish.released), t: p.finish.t } : null,
+      reach: p.reach > 0 ? 1 - p.reach / REACH_TIME : 0, // progress of the lunge, 0..1
+      reachSide: p.reachSide,
+      deny: p.hasBall ? 0 : p.deny,
+      twoHands: !p.hasBall && (p.passAnim > 0 || p.catchReady),
+    });
+    p.reach = Math.max(0, p.reach - dt);
+    p.passAnim = Math.max(0, p.passAnim - dt);
+    p.justReleased = false;
+  }
+  p.pose = (dt, ballY) => {
+    pose(dt, ballY);
+    rig.root.updateMatrixWorld(true);
+  };
+
   let ball = null; // the ball passed to update() (used by the finish helpers)
   p.update = (dt, input, camYaw, theBall, events) => {
     ball = theBall;
@@ -244,35 +282,7 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
     }
 
     // ----- pose and place the model -----
-    rig.root.position.copy(p.pos);
-    rig.root.rotation.y = p.facing;
-    anim.update(dt, {
-      vel: p.vel,
-      facing: p.facing,
-      hasBall: p.hasBall,
-      dribble: p.hasBall && !p.charging && !p.finish,
-      hand: p.move ? p.move.from : p.hand,
-      moveFrom: p.move ? p.move.from : p.hand,
-      move: p.move && p.hasBall ? movePose(p.move.kind, p.move.t) : null,
-      ballY: ball.p.y,
-      charging: p.charging,
-      chargeTime: p.chargeTime,
-      meter: p.charging ? meterValue(p.chargeTime) : 0,
-      released: p.justReleased,
-      jump: p.jump,
-      handsUp: p.handsUp && !p.hasBall,
-      rebound: p.rebJump && p.jump > 0,
-      screen: p.screening && !p.hasBall,
-      boxOut: p.boxOut && !p.hasBall && p.jump === 0,
-      finish: p.finish ? { kind: p.finish.kind, air: p.finish.phase === 'air', done: Boolean(p.finish.released), t: p.finish.t } : null,
-      reach: p.reach > 0 ? 1 - p.reach / REACH_TIME : 0, // progress of the lunge, 0..1
-      reachSide: p.reachSide,
-      deny: p.hasBall ? 0 : p.deny,
-      twoHands: !p.hasBall && (p.passAnim > 0 || p.catchReady),
-    });
-    p.reach = Math.max(0, p.reach - dt);
-    p.passAnim = Math.max(0, p.passAnim - dt);
-    p.justReleased = false;
+    pose(dt, ball.p.y);
     rig.root.updateMatrixWorld(true);
 
     // ----- ball while held -----
@@ -352,6 +362,7 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
       const m = meterValue(Math.max(0, p.chargeTime - (input.shootUp ? input.shootLag || 0 : 0)));
       p.charging = false;
       p.justReleased = true; // the animator starts the follow-through next frame
+      p.releases = (p.releases || 0) + 1; // (counted, so a multiplayer guest sees the follow-through too)
       // already in the air: the jump carries on; let go before the rise: a quick hop (a set shot)
       if (p.jump === 0 && !p.shotJumped) {
         p.jumpVel = 2.2;

@@ -454,3 +454,64 @@ html, body {
 #pick .rating .val { text-align: right; font-weight: 700; }
 #pick .keys { margin: 4px 0 0; font-size: 11px; opacity: 0.55; }
 #pick button.back { justify-self: start; padding: 8px 16px; color: #f4efe6; background: rgba(20, 22, 32, 0.82); border: 2px solid rgba(255, 255, 255, 0.14); border-radius: 8px; cursor: pointer; font: inherit; }
+
+/* ----- multiplayer (same WiFi) ----- */
+#lan {
+  position: fixed;
+  inset: 0;
+  display: none;
+  place-items: center;
+  background: radial-gradient(ellipse at center, rgba(8, 10, 20, 0.6), rgba(4, 5, 10, 0.9));
+  color: #eef1f6;
+  font: 14px/1.4 system-ui, sans-serif;
+}
+#lan.on { display: grid; }
+#lan .panel { width: min(620px, calc(100vw - 32px)); }
+#lan .home, #lan .lobby { display: grid; gap: 10px; }
+#lan [hidden] { display: none !important; }
+#lan h1 { margin: 0; font-size: 34px; letter-spacing: 0.02em; }
+#lan h1 span { color: #a9d0ff; }
+#lan h2 { margin: 8px 0 0; font-size: 16px; text-transform: uppercase; letter-spacing: 0.08em; color: #a9d0ff; }
+#lan .sub, #lan .addr-line { margin: 0; opacity: 0.8; }
+#lan .row { display: flex; gap: 8px; align-items: stretch; }
+#lan button {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  padding: 10px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+  background: rgba(20, 24, 36, 0.85);
+  cursor: pointer;
+  display: grid;
+  gap: 2px;
+}
+#lan button.small { text-align: center; place-items: center; min-width: 64px; }
+#lan button.host, #lan button.start { flex: 1; }
+#lan button.sel, #lan button:hover:not(:disabled) { border-color: #8cc0ff; background: rgba(30, 40, 62, 0.92); }
+#lan button:disabled { cursor: default; opacity: 0.55; }
+#lan button small { opacity: 0.75; }
+#lan input {
+  font: inherit;
+  color: inherit;
+  flex: 1;
+  padding: 9px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+  background: rgba(10, 12, 20, 0.85);
+}
+#lan .field { display: grid; gap: 4px; }
+#lan .found { display: grid; gap: 6px; }
+#lan .found .none { margin: 0; opacity: 0.7; }
+#lan .seats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+#lan .team { display: grid; gap: 6px; align-content: start; }
+#lan .team h3 { margin: 0; font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase; }
+#lan .team.moon h3 { color: #a9d0ff; }
+#lan .team.sun h3 { color: #ffc04d; }
+#lan .seat .num { font-size: 11px; opacity: 0.75; text-transform: uppercase; letter-spacing: 0.06em; }
+#lan .seat.taken:disabled { opacity: 1; }
+#lan .team.moon .seat.mine { border-color: #8cc0ff; box-shadow: inset 3px 0 0 #8cc0ff; }
+#lan .team.sun .seat.mine { border-color: #ffb02e; box-shadow: inset 3px 0 0 #ffb02e; }
+#lan .status { min-height: 1.4em; margin: 6px 0 0; }
+#lan .status.bad { color: #ff8a7a; }
+#lan :focus-visible { outline: 2px solid #8cc0ff; outline-offset: 2px; }

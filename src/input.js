@@ -3,7 +3,10 @@ export function makeKeyboard(target = window) {
   const down = new Set();
   const pressed = new Set(); // went down since last frame
   const released = new Set();
+  // typing in a text box (your name, an address) isn't game input
+  const typing = (e) => e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
   target.addEventListener('keydown', (e) => {
+    if (typing(e)) return;
     if (['Space', 'Tab'].includes(e.code)) e.preventDefault();
     if (!down.has(e.code)) pressed.add(e.code);
     down.add(e.code);
