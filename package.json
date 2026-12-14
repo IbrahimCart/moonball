@@ -1,7 +1,7 @@
 {
   "name": "moonball",
   "productName": "Moonball",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Moonball: half-court streetball on the Moon, with optional hand-gesture controls (TCSS 490 Artifact 5).",
   "main": "main.js",
   "type": "commonjs",
