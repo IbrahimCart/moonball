@@ -178,7 +178,8 @@ function makeNet(send, { loopback = false } = {}) {
     });
     const ask = () => {
       const q = Buffer.from(`${MAGIC}?`);
-      const targets = new Set(['255.255.255.255', '127.0.0.1', ...localNetworks().map((n) => n.broadcast)]);
+      // (this PC only in the dev loopback checks: otherwise a game hosted here would be listed twice)
+      const targets = new Set(['255.255.255.255', ...(loopback ? ['127.0.0.1'] : []), ...localNetworks().map((n) => n.broadcast)]);
       for (const t of targets) sock.send(q, FIND_PORT, t, () => {});
     };
     sock.bind(0, () => {
