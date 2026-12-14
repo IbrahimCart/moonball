@@ -24,9 +24,9 @@
   <div id="teambox">
     <div class="pop"><small></small><b></b></div>
     <div class="row">
-      <div class="side us"><span>YOU</span><b>0</b></div>
+      <div class="side us"><span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 3.2a9 9 0 1 0 5.3 13.6A7.4 7.4 0 0 1 15.5 3.2Z"/><circle cx="9.5" cy="10" r="1.3" class="crater"/><circle cx="12.5" cy="15.5" r="1.8" class="crater"/></svg>MOON</span><b>0</b></div>
       <div id="shotclock" class="clock"></div>
-      <div class="side them"><span>OPP</span><b>0</b></div>
+      <div class="side them"><span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><g class="rays"><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1"/></g></svg>SUN</span><b>0</b></div>
     </div>
     <div class="rules"></div>
   </div>
@@ -48,6 +48,67 @@
       <button type="button" class="back">Back</button>
     </div>
   </div>
+  <div id="lan">
+    <div class="panel">
+      <div class="home">
+        <h1>Multi<span>player</span></h1>
+        <p class="sub">Play with friends on the same WiFi. Empty spots are played by AI.</p>
+        <label class="field">Your name <input class="name" type="text" maxlength="16" placeholder="Your name" autocomplete="off" spellcheck="false"></label>
+        <div class="row">
+          <button type="button" data-hostmode="2v2" class="small sel">2v2</button>
+          <button type="button" data-hostmode="3v3" class="small">3v3</button>
+          <button type="button" class="host"><b>Host a game</b><small>Friends join you</small></button>
+        </div>
+        <h2 class="wifi">Games on your WiFi</h2>
+        <div class="found wifi"></div>
+        <div class="row wifi">
+          <input class="addr" type="text" placeholder="or type the host's address, like 192.168.1.20" autocomplete="off" spellcheck="false">
+          <button type="button" class="join small">Join</button>
+        </div>
+        <h2>Join with a code</h2>
+        <p class="sub">The host makes an invite code and sends it to you (text, chat, anything). Works between the web version and the app, on the same network.</p>
+        <div class="row">
+          <textarea class="invite-in" rows="2" placeholder="Paste the host's invite code (starts with MB1)" spellcheck="false"></textarea>
+          <button type="button" class="make-reply small">Make reply code</button>
+        </div>
+        <div class="reply-box" hidden>
+          <div class="row">
+            <textarea class="reply-out" rows="2" readonly spellcheck="false"></textarea>
+            <button type="button" class="copy-reply small">Copy</button>
+          </div>
+        </div>
+        <button type="button" class="back">Back</button>
+      </div>
+      <div class="lobby" hidden>
+        <h2></h2>
+        <p class="addr-line"></p>
+        <div class="row modes">
+          <button type="button" data-lanmode="2v2" class="small">2v2</button>
+          <button type="button" data-lanmode="3v3" class="small">3v3</button>
+        </div>
+        <p class="sub">Click a spot to play it. Empty spots are AI. The host plays for the Moon team.</p>
+        <div class="seats"></div>
+        <div class="invite-row">
+          <button type="button" class="invite"><b>Invite a player with a code</b><small>One code per friend: send it, then paste their reply</small></button>
+          <div class="invite-box" hidden>
+            <div class="row">
+              <textarea class="invite-out" rows="2" readonly spellcheck="false"></textarea>
+              <button type="button" class="copy-invite small">Copy</button>
+            </div>
+            <div class="row">
+              <textarea class="reply-in" rows="2" placeholder="Paste their reply code (starts with MB1)" spellcheck="false"></textarea>
+              <button type="button" class="connect small">Connect</button>
+            </div>
+          </div>
+        </div>
+        <div class="row">
+          <button type="button" class="start"><b>Start</b></button>
+          <button type="button" class="leave">Leave</button>
+        </div>
+      </div>
+      <p class="status"></p>
+    </div>
+  </div>
   <div id="menu" class="on">
     <div class="panel">
       <h1>Moon<span>ball</span></h1>
@@ -56,6 +117,7 @@
       <button type="button" data-mode="freestyle"><b>Freestyle</b><small>Dribble and shoot around. Ball machine passes you the ball.</small></button>
       <button type="button" data-mode="2v2"><b>2v2</b><small>You and a teammate against two. Make it, take it, to 21.</small></button>
       <button type="button" data-mode="3v3"><b>3v3</b><small>You and two teammates against three. Streetball to 21.</small></button>
+      <button type="button" data-action="lan"><b>Multiplayer</b><small>Play 2v2 or 3v3 with friends on the same WiFi. AI fills the empty spots.</small></button>
       <button type="button" data-action="settings"><b>Settings</b><small>Controls, controller, hand camera, graphics, game camera</small></button>
       <p class="keys">Arrow keys / D-pad to choose · Enter / A to select · Esc / Menu button to pause and come back here (Esc again resumes)</p>
     </div>

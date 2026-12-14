@@ -59,11 +59,13 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
     deny: 0, // off-ball defense: arm out in the passing lane on this side (1 right, -1 left, 0 none)
     passAnim: 0, // seconds left of a two-hand pass (animation)
     hoop: 0, // the hoop this player attacks: 0 = near, 1 = far (full-court 3v3; set by team.js)
+    lookAt: null, // {x,z} to look at when standing without the ball (team games: defense = your man, offense = the ball; set by team.js)
     faceTarget: null, // {x,z} to stay facing while moving without the ball (defense: slide, don't turn and run; set by team.js)
     finish: null, // a layup or dunk in progress: {kind, phase: 'gather'|'air', t, from}
     rebJump: false, // in the air from the jump button (rebound / block): both arms up
     catchReady: false, // a pass is coming to this player: hands out (team games)
     ratings, // role ratings (sim/roles.js) in team games; null = average (Freestyle)
+    finishScale: 1, // layup / dunk make chance multiplier (team games: the opponents' difficulty)
     greenScale: 1, // green window size for the shot you'd take from here (from your ratings)
     contest: 0, // how well the nearest defenders contest a shot right now, 0..1 (team games; set by team.js)
   };
@@ -75,6 +77,44 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
    * @param input {forward, right, sprint, shootDown, shootUp}  forward/right in camera space, -1..1
    * @param camYaw  camera yaw so movement is relative to the view
    */
+  /** Pose and place the model from the state (also used on its own to draw a player in a
+   *  multiplayer game you joined: the host plays the game, this PC only draws it). */
+  function pose(dt, ballY) {
+    rig.root.position.copy(p.pos);
+    rig.root.rotation.y = p.facing;
+    anim.update(dt, {
+      vel: p.vel,
+      facing: p.facing,
+      hasBall: p.hasBall,
+      dribble: p.hasBall && !p.charging && !p.finish,
+      hand: p.move ? p.move.from : p.hand,
+      moveFrom: p.move ? p.move.from : p.hand,
+      move: p.move && p.hasBall ? movePose(p.move.kind, p.move.t) : null,
+      ballY,
+      charging: p.charging,
+      chargeTime: p.chargeTime,
+      meter: p.charging ? meterValue(p.chargeTime) : 0,
+      released: p.justReleased,
+      jump: p.jump,
+      handsUp: p.handsUp && !p.hasBall,
+      rebound: p.rebJump && p.jump > 0,
+      screen: p.screening && !p.hasBall,
+      boxOut: p.boxOut && !p.hasBall && p.jump === 0,
+      finish: p.finish ? { kind: p.finish.kind, air: p.finish.phase === 'air', done: Boolean(p.finish.released), t: p.finish.t } : null,
+      reach: p.reach > 0 ? 1 - p.reach / REACH_TIME : 0, // progress of the lunge, 0..1
+      reachSide: p.reachSide,
+      deny: p.hasBall ? 0 : p.deny,
+      twoHands: !p.hasBall && (p.passAnim > 0 || p.catchReady),
+    });
+    p.reach = Math.max(0, p.reach - dt);
+    p.passAnim = Math.max(0, p.passAnim - dt);
+    p.justReleased = false;
+  }
+  p.pose = (dt, ballY) => {
+    pose(dt, ballY);
+    rig.root.updateMatrixWorld(true);
+  };
+
   let ball = null; // the ball passed to update() (used by the finish helpers)
   p.update = (dt, input, camYaw, theBall, events) => {
     ball = theBall;
@@ -167,8 +207,12 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
     }
     // (facing is held during a dribble move so its sideways burst doesn't spin the player)
     else if (speed > 0.4 && !p.move) targetFacing = Math.atan2(p.vel.x, p.vel.z);
-    else if (p.faceRim && !p.move && speed <= 0.4) {
-      // stopped: square up to the rim (a little slower, so it reads as a turn, not a snap)
+    else if (p.lookAt && !p.hasBall && !p.move && speed <= 0.6) {
+      // stopped without the ball in a team game: defense watches your man, offense watches the ball
+      targetFacing = Math.atan2(p.lookAt.x - p.pos.x, p.lookAt.z - p.pos.z);
+      turnRate = 9;
+    } else if (p.faceRim && !p.move && speed <= 0.4 && (p.hasBall || !p.lookAt)) {
+      // stopped with the ball (or in Freestyle): square up to the rim (a little slower, so it reads as a turn)
       targetFacing = towardRim;
       turnRate = 7;
     }
@@ -238,35 +282,7 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
     }
 
     // ----- pose and place the model -----
-    rig.root.position.copy(p.pos);
-    rig.root.rotation.y = p.facing;
-    anim.update(dt, {
-      vel: p.vel,
-      facing: p.facing,
-      hasBall: p.hasBall,
-      dribble: p.hasBall && !p.charging && !p.finish,
-      hand: p.move ? p.move.from : p.hand,
-      moveFrom: p.move ? p.move.from : p.hand,
-      move: p.move && p.hasBall ? movePose(p.move.kind, p.move.t) : null,
-      ballY: ball.p.y,
-      charging: p.charging,
-      chargeTime: p.chargeTime,
-      meter: p.charging ? meterValue(p.chargeTime) : 0,
-      released: p.justReleased,
-      jump: p.jump,
-      handsUp: p.handsUp && !p.hasBall,
-      rebound: p.rebJump && p.jump > 0,
-      screen: p.screening && !p.hasBall,
-      boxOut: p.boxOut && !p.hasBall && p.jump === 0,
-      finish: p.finish ? { kind: p.finish.kind, air: p.finish.phase === 'air', done: Boolean(p.finish.released), t: p.finish.t } : null,
-      reach: p.reach > 0 ? 1 - p.reach / REACH_TIME : 0, // progress of the lunge, 0..1
-      reachSide: p.reachSide,
-      deny: p.hasBall ? 0 : p.deny,
-      twoHands: !p.hasBall && (p.passAnim > 0 || p.catchReady),
-    });
-    p.reach = Math.max(0, p.reach - dt);
-    p.passAnim = Math.max(0, p.passAnim - dt);
-    p.justReleased = false;
+    pose(dt, ball.p.y);
     rig.root.updateMatrixWorld(true);
 
     // ----- ball while held -----
@@ -346,6 +362,7 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
       const m = meterValue(Math.max(0, p.chargeTime - (input.shootUp ? input.shootLag || 0 : 0)));
       p.charging = false;
       p.justReleased = true; // the animator starts the follow-through next frame
+      p.releases = (p.releases || 0) + 1; // (counted, so a multiplayer guest sees the follow-through too)
       // already in the air: the jump carries on; let go before the rise: a quick hop (a set shot)
       if (p.jump === 0 && !p.shotJumped) {
         p.jumpVel = 2.2;
@@ -421,7 +438,7 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
     const f = p.finish;
     f.released = true;
     const rating = f.kind === 'dunk' ? p.ratings?.dunk ?? 75 : p.ratings?.finish ?? 80;
-    const chance = finishChance(f.kind, rating, p.contest);
+    const chance = Math.min(0.97, finishChance(f.kind, rating, p.contest) * p.finishScale);
     const made = Math.random() < chance;
     if (f.kind === 'dunk') {
       const d = planDunk(toFrame(p.pos, p.hoop), made);

@@ -1,8 +1,89 @@
 // Sound effects, all made in code with Web Audio (no sound files).
-// whistle(): a referee's pea whistle. A high tone (about 2.9 kHz) whose pitch and loudness flutter
-// about 30 times a second (the pea rattling in the chamber), with a little breath noise on top.
+// whistle(): a referee's whistle. Basketball referees blow a pealess whistle (three small chambers,
+// no ball inside). Each chamber sings its own high note, about 2.6, 2.9 and 3.3 kHz; together they
+// beat against each other, which gives the harsh, buzzing shrill of a real whistle instead of a clean
+// beep. A touch of breath noise sits on top, the pitch jumps up a little as the blast starts, and the
+// blast stops sharply when the breath stops.
+// Loudness follows Settings > Gameplay > Sound volume.
 
-export function makeSound() {
+/** the three chamber notes (Hz) */
+export const WHISTLE_TONES = Object.freeze([2650, 2950, 3320]);
+
+/**
+ * One blast into any audio context (a live one, or an OfflineAudioContext for checks).
+ * @param ctx   AudioContext / OfflineAudioContext
+ * @param out   node to connect to
+ * @param t0    start time (s)
+ * @param len   length (s)
+ * @param loud  0..1
+ * @param noiseBuf a buffer of white noise
+ */
+export function whistleBlast(ctx, out, t0, len, loud, noiseBuf) {
+  const sum = ctx.createGain();
+  sum.gain.value = 0;
+  sum.connect(out);
+  const nodes = [];
+  WHISTLE_TONES.forEach((f, i) => {
+    const o = ctx.createOscillator();
+    o.type = 'sine';
+    // the pitch starts a little low and jumps up as the breath builds, with a slight unsteady wobble
+    o.frequency.setValueAtTime(f * 0.94, t0);
+    o.frequency.exponentialRampToValueAtTime(f, t0 + 0.035);
+    const wob = ctx.createOscillator();
+    wob.frequency.value = 5.5 + i * 1.7;
+    const wobGain = ctx.createGain();
+    wobGain.gain.value = f * 0.004;
+    wob.connect(wobGain);
+    wobGain.connect(o.frequency);
+    const g = ctx.createGain();
+    g.gain.value = [1, 0.8, 0.55][i];
+    o.connect(g);
+    g.connect(sum);
+    nodes.push(o, wob);
+  });
+  // breath: noise around the whistle's pitch
+  const noise = ctx.createBufferSource();
+  noise.buffer = noiseBuf;
+  noise.loop = true;
+  const band = ctx.createBiquadFilter();
+  band.type = 'bandpass';
+  band.frequency.value = 2900;
+  band.Q.value = 1.2;
+  const breath = ctx.createGain();
+  breath.gain.value = 0.35;
+  noise.connect(band);
+  band.connect(breath);
+  breath.connect(sum);
+  nodes.push(noise);
+  // envelope: a quick attack, held, and a sharp stop
+  const peak = 0.09 * loud;
+  sum.gain.setValueAtTime(0, t0);
+  sum.gain.linearRampToValueAtTime(peak, t0 + 0.02);
+  sum.gain.setValueAtTime(peak, t0 + len - 0.03);
+  sum.gain.linearRampToValueAtTime(0, t0 + len);
+  for (const n of nodes) {
+    n.start(t0);
+    n.stop(t0 + len + 0.02);
+  }
+}
+
+/** one second of white noise for a context */
+export function noiseBuffer(ctx) {
+  const b = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+  const d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  return b;
+}
+
+/** blasts per kind: [start, length] in seconds */
+export const WHISTLE_KINDS = Object.freeze({
+  short: [[0, 0.32]], // a basket
+  double: [[0, 0.14], [0.22, 0.3]], // out of bounds
+  long: [[0, 0.85]], // shot clock violation, end of the game
+});
+
+/** @param o.volume () => 0..1 (Settings > Gameplay > Sound volume) */
+export function makeSound({ volume = () => 0.8 } = {}) {
   let ctx = null;
   let master = null;
   let noiseBuf = null;
@@ -13,90 +94,92 @@ export function makeSound() {
       if (!AC) return null;
       ctx = new AC();
       master = ctx.createGain();
-      master.gain.value = 0.5;
       master.connect(ctx.destination);
-      // one second of white noise, reused for the breath
-      noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-      const d = noiseBuf.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      noiseBuf = noiseBuffer(ctx);
     }
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     return ctx;
   }
 
-  /** one blast starting at time t0, `len` seconds long */
-  function blast(t0, len, loud) {
-    const tone = ctx.createOscillator();
-    tone.type = 'sine';
-    tone.frequency.value = 2900;
-    const over = ctx.createOscillator(); // a touch of the second harmonic for the shrill edge
-    over.type = 'sine';
-    over.frequency.value = 5800;
-    const overGain = ctx.createGain();
-    overGain.gain.value = 0.12;
-    // the pea: pitch and loudness flutter
-    const trill = ctx.createOscillator();
-    trill.type = 'triangle';
-    trill.frequency.value = 31;
-    const trillPitch = ctx.createGain();
-    trillPitch.gain.value = 170;
-    trill.connect(trillPitch);
-    trillPitch.connect(tone.frequency);
-    trillPitch.connect(over.frequency);
-    const amp = ctx.createGain(); // the blast's envelope
-    amp.gain.value = 0;
-    const trem = ctx.createGain(); // the flutter in loudness, after the envelope (silent when it is)
-    trem.gain.value = 0.72;
-    const flutter = ctx.createGain();
-    flutter.gain.value = 0.28;
-    trill.connect(flutter);
-    flutter.connect(trem.gain);
-    // breath
+  /** A crowd cheer: a roar of noise that swells and fades, with a few rising "woo"s on top. */
+  function cheer(t) {
     const noise = ctx.createBufferSource();
     noise.buffer = noiseBuf;
     noise.loop = true;
     const band = ctx.createBiquadFilter();
     band.type = 'bandpass';
-    band.frequency.value = 3000;
-    band.Q.value = 2.5;
-    const noiseGain = ctx.createGain();
-    noiseGain.gain.value = 0;
+    band.frequency.value = 1100;
+    band.Q.value = 0.6;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.09, t + 0.25);
+    g.gain.setValueAtTime(0.09, t + 0.9);
+    g.gain.linearRampToValueAtTime(0, t + 2.2);
     noise.connect(band);
-    band.connect(noiseGain);
-    noiseGain.connect(master);
+    band.connect(g);
+    g.connect(master);
+    noise.start(t);
+    noise.stop(t + 2.3);
+    for (let i = 0; i < 6; i++) {
+      const o = ctx.createOscillator();
+      o.type = 'triangle';
+      const f0 = 500 + Math.random() * 400;
+      const t0 = t + Math.random() * 0.5;
+      o.frequency.setValueAtTime(f0, t0);
+      o.frequency.linearRampToValueAtTime(f0 * 1.5, t0 + 0.4);
+      o.frequency.linearRampToValueAtTime(f0 * 1.2, t0 + 1.1);
+      const og = ctx.createGain();
+      og.gain.setValueAtTime(0, t0);
+      og.gain.linearRampToValueAtTime(0.012, t0 + 0.1);
+      og.gain.linearRampToValueAtTime(0, t0 + 1.1);
+      o.connect(og);
+      og.connect(master);
+      o.start(t0);
+      o.stop(t0 + 1.2);
+    }
+  }
 
-    tone.connect(amp);
-    over.connect(overGain);
-    overGain.connect(amp);
-    amp.connect(trem);
-    trem.connect(master);
-
-    const env = (param, peak) => {
-      param.setValueAtTime(0, t0);
-      param.linearRampToValueAtTime(peak, t0 + 0.025);
-      param.setValueAtTime(peak, t0 + len - 0.06);
-      param.linearRampToValueAtTime(0, t0 + len);
-    };
-    env(amp.gain, 0.55 * loud);
-    env(noiseGain.gain, 0.08 * loud);
-    // the pitch rises a little as the blast starts
-    tone.frequency.setValueAtTime(2700, t0);
-    tone.frequency.linearRampToValueAtTime(2900, t0 + 0.06);
-    for (const n of [tone, over, trill, noise]) {
-      n.start(t0);
-      n.stop(t0 + len + 0.02);
+  /** A crowd boo: many low voices on an "oo" sound. */
+  function boo(t) {
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'bandpass';
+    lp.frequency.value = 330;
+    lp.Q.value = 1.4;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.06, t + 0.35);
+    g.gain.setValueAtTime(0.06, t + 1.1);
+    g.gain.linearRampToValueAtTime(0, t + 1.8);
+    lp.connect(g);
+    g.connect(master);
+    for (let i = 0; i < 9; i++) {
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      const f = 95 + Math.random() * 80;
+      o.frequency.setValueAtTime(f * 1.05, t);
+      o.frequency.linearRampToValueAtTime(f * 0.92, t + 1.8);
+      o.connect(lp);
+      o.start(t + Math.random() * 0.15);
+      o.stop(t + 1.9);
     }
   }
 
   return {
-    /** @param kind 'short' (one sharp blast) | 'long' (one long blast) | 'double' (two short ones) */
+    /** the crowd: 'cheer' | 'boo' (null: nothing) */
+    crowd(kind) {
+      const v = Math.max(0, Math.min(1, volume()));
+      if (!kind || v <= 0 || !ready()) return;
+      master.gain.value = v;
+      if (kind === 'cheer') cheer(ctx.currentTime + 0.05);
+      else boo(ctx.currentTime + 0.05);
+    },
+    /** @param kind 'short' (a basket) | 'double' (out of bounds) | 'long' (shot clock, end of game) */
     whistle(kind = 'short') {
-      if (!ready()) return;
+      const v = Math.max(0, Math.min(1, volume()));
+      if (v <= 0 || !ready()) return;
+      master.gain.value = v;
       const t = ctx.currentTime + 0.01;
-      if (kind === 'double') {
-        blast(t, 0.16, 0.9);
-        blast(t + 0.24, 0.32, 1);
-      } else blast(t, kind === 'long' ? 0.75 : 0.42, 1);
+      for (const [at, len] of WHISTLE_KINDS[kind] || WHISTLE_KINDS.short) whistleBlast(ctx, master, t + at, len, 1, noiseBuf);
     },
   };
 }

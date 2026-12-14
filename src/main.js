@@ -8,10 +8,13 @@ import { makePick } from './pick.js';
 import { setFullCourt, fromFrame } from './sim/layout.js';
 import { COURT } from './courtDims.js';
 import { makeTeamGame } from './team.js';
+import { makeNetGame } from './netGame.js';
 import { makeBallMachine } from './ballMachine.js';
 import { makeHandMode, listCameras } from './handMode.js';
 import { makeSettingsUI } from './settingsUI.js';
 import { buildEnvironment } from './environment.js';
+import { makeCrowd } from './crowd.js';
+import { makeThemes } from './themes.js';
 import { makeCameraRig } from './camera.js';
 import { applyQuality } from './quality.js';
 import { makeFpsMeter } from './fps.js';
@@ -40,10 +43,13 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 
 const scene = new THREE.Scene();
 const env = buildEnvironment(scene);
+const crowd = makeCrowd(scene, env); // astronaut fans around the court
+const themes = makeThemes(scene, env, crowd); // Moon (default), Downtown, Jungle, Tokyo, Miami
+themes.set(settings.gameplay.court);
 const rig = makeCameraRig(renderer);
 const fps = makeFpsMeter(fpsEl);
 const hud = makeHud();
-const sound = makeSound(); // whistle (made in code with Web Audio)
+const sound = makeSound({ volume: () => settings.gameplay.volume }); // whistle (made in code with Web Audio)
 const keys = makeKeyboard();
 
 // ----- ball -----
@@ -94,13 +100,22 @@ const menu = makeMenu({
   onStart: (m) => (isTeamMode(m) ? pick.open(m) : startMode(m)),
   onAction: (a) => {
     if (a === 'settings') settingsUI.open();
+    if (a === 'lan') {
+      menu.close();
+      lan.open();
+    }
     if (a === 'resume') resumeGame();
   },
 });
 const pick = makePick({ onPick: (m, role) => startMode(m, role), onBack: () => menu.open() });
 let teamGame = null; // the running 2v2 / 3v3 game, if any
 const isTeamMode = (m) => m === '2v2' || m === '3v3';
-function startMode(m, youRole = 0) {
+/**
+ * @param netOpts a multiplayer game you host (src/netGame.js): {humans, remoteInput, tell, youName, hud, sound, onPlay}
+ * @returns the team game, if any
+ */
+function startMode(m, youRole = 0, netOpts = null) {
+  if (lan.playing && !netOpts) lan.leave(); // a mode from the menu ends a multiplayer game
   mode = m;
   pausedMode = null;
   menu.close();
@@ -116,8 +131,24 @@ function startMode(m, youRole = 0) {
   env.setFullCourt(full);
   player.hoop = 0; // your team always attacks the near hoop
   player.faceTarget = null;
+  player.lookAt = null;
   if (isTeamMode(m)) {
-    teamGame = makeTeamGame({ scene, mode: m, you: player, ball, hud, rumble, youRole, sound, onOver: () => openMenu({ over: true }) });
+    const n = netOpts || {};
+    teamGame = makeTeamGame({
+      scene, mode: m, you: player, ball, hud: n.hud || hud, rumble, youRole, sound: n.sound || sound,
+      difficulty: () => settings.gameplay.difficulty,
+      onPlay: (kind, team) => {
+        crowd.react(kind, team);
+        sound.crowd(kind === 'win' || kind === 'score' ? (team === 0 ? 'cheer' : 'boo') : team === 0 ? 'cheer' : null);
+        n.onPlay?.(kind, team);
+      },
+      onOver: () => {
+        if (!netOpts) return openMenu({ over: true });
+        endNetGame();
+        lan.gameOver(); // everyone back to the lobby
+      },
+      humans: n.humans, remoteInput: n.remoteInput, tell: n.tell, youName: n.youName ?? null,
+    });
   } else {
     player.setLook(YOU_LOOK, null); // back to your own astronaut, average ratings
     player.placeAt(0, 2.5);
@@ -128,9 +159,49 @@ function startMode(m, youRole = 0) {
     hud.flash(`Freestyle: ${keyLabel(K().pass)} / ${padLabel(settings.controls.pad.pass)} for a pass`, 'info');
   }
   updateHelp();
+  return teamGame;
 }
+
+// ----- multiplayer on the same WiFi (src/netGame.js) -----
+/** a game drawn from the host's PC: the court only; the players come from the host */
+function startGuestView(m, court) {
+  if (teamGame) teamGame.dispose();
+  teamGame = null;
+  mode = m;
+  pausedMode = null;
+  menu.close();
+  menu.setResumable(false);
+  wasShootHeld = true;
+  machine.root.visible = false;
+  const full = m === '3v3';
+  setFullCourt(full);
+  env.setFullCourt(full);
+  player.rig.root.visible = false; // (this PC's own player isn't used: the host's players are drawn)
+  player.hasBall = false;
+  if (court) themes.set(court); // the host's court
+  hud.setTeamScore(0, 0, 0, '');
+  updateHelp();
+}
+/** a multiplayer game ended or you left it */
+function endNetGame() {
+  if (teamGame) teamGame.dispose();
+  teamGame = null;
+  mode = null;
+  pausedMode = null;
+  player.rig.root.visible = true;
+  hud.setShotClock(null);
+  menu.setResumable(false);
+  if (themes.current !== settings.gameplay.court) themes.set(settings.gameplay.court);
+}
+const lan = makeNetGame({
+  scene, hud, sound, crowd, settings, saveSettings,
+  startHostGame: (m, slot, opts) => startMode(m, slot, opts),
+  startGuestView,
+  endGame: endNetGame,
+  onBack: () => menu.open(),
+});
 let pausedMode = null; // the mode paused by Esc (Resume goes back to it)
-const canResume = () => Boolean(pausedMode) && (pausedMode === 'freestyle' || (teamGame && teamGame.game.winner == null));
+const canResume = () => Boolean(pausedMode) && (pausedMode === 'freestyle' || lan.playing || (teamGame && teamGame.game.winner == null));
 /** Esc mid-game: pause and show the menu (with Resume). After a game ends: the menu without Resume. */
 function openMenu({ over = false } = {}) {
   if (mode && !over) pausedMode = mode;
@@ -160,20 +231,24 @@ function onEvents(events) {
     if (e.type === 'shot') {
       stats.attempts++;
       pendingShot = e.shot;
-      const g = e.shot.grade;
-      if (e.shot.kind) hud.flash(e.shot.kind === 'dunk' ? 'Dunk!' : 'Layup', 'info');
-      else if (g === 'perfect') hud.flash('Perfect release', 'good');
-      else if (g === 'early') hud.flash('Early', 'bad');
-      else if (g === 'late') hud.flash('Late', 'bad');
+      const fin = e.shot.kind;
+      hud.shotFeedback({
+        who: `Your ${fin || (e.shot.points === 3 ? 'three' : 'shot')}`,
+        ours: true,
+        timing: fin ? `${fin === 'dunk' ? 'Dunk' : 'Layup'} ${Math.round(e.shot.chance * 100)}%` : e.shot.grade,
+        contest: Math.round((e.shot.contest || 0) * 100),
+        distance: Math.hypot(player.pos.x, player.pos.z - COURT.hoopZ),
+      });
       hud.setScore(stats.points, stats.made, stats.attempts);
     } else if (e.type === 'score' && pendingShot) {
       stats.made++;
       stats.points += pendingShot.points;
-      hud.flash(`${e.swish ? 'Swish! ' : ''}+${pendingShot.points}`, 'good');
+      hud.shotResult(`${e.swish ? 'Swish' : 'Made'} +${pendingShot.points}`, true);
       rumble(0.25, 0.5, 180);
       hud.setScore(stats.points, stats.made, stats.attempts);
       pendingShot = null;
     } else if (e.type === 'pickup') {
+      if (pendingShot) hud.shotResult('Missed', false);
       pendingShot = null;
     }
   }
@@ -300,6 +375,7 @@ function applySettings(path = '') {
   rig.setOptions({ fov: g.fov, followDistance: settings.camera.followDistance, followHeight: settings.camera.followHeight });
   if (!path || path === 'camera.view' || path === 'camera') rig.setView(settings.camera.view);
   player.faceRim = settings.gameplay.faceRim;
+  if (themes.current !== settings.gameplay.court) themes.set(settings.gameplay.court);
   hands.applySettings();
   if (settings.hands.deviceId !== lastDeviceId) {
     lastDeviceId = settings.hands.deviceId;
@@ -333,6 +409,9 @@ applySettings();
 const scripted = { forward: 0, right: 0, sprint: false, shootDown: false, shootUp: false, crossover: false, behindBack: false, flick: null, pass: false, active: false };
 window.__streetball = {
   setQuality,
+  themes, // themes.set("jungle")
+  lan, // multiplayer (lan.debug.host() etc. for automated checks)
+  crowd,
   startMode, // e.g. startMode('freestyle'); scripted input also skips the menu
   openMenu,
   resumeGame,
@@ -394,6 +473,9 @@ renderer.setAnimationLoop((timestamp) => {
   const inMenu = !mode;
   if (inSettings) settingsUI.update(pad);
   else if (pick.isOpen) pick.update(keys, pad);
+  else if (lan.isOpen) {
+    /* the Multiplayer screen: mouse and keyboard */
+  }
   else if (inMenu) {
     if (canResume() && (pressedK('menu') || pad?.menu || pad?.start || pad?.back)) resumeGame();
     else menu.update(keys, pad);
@@ -411,7 +493,7 @@ renderer.setAnimationLoop((timestamp) => {
   const idleInput = { forward: 0, right: 0, sprint: false, shootDown: false, shootUp: false };
   const input = scripted.active
     ? scripted
-    : inMenu || inSettings
+    : inMenu || inSettings || lan.isOpen
       ? idleInput
       : {
           forward: clamp1((downK('moveUp') ? 1 : 0) - (downK('moveDown') ? 1 : 0) + (pad?.forward ?? 0) + (hand?.forward ?? 0)),
@@ -425,7 +507,7 @@ renderer.setAnimationLoop((timestamp) => {
           flick: pad?.flick || keyFlick || hand?.flick || null,
           pass: pressedK('pass') || Boolean(pad?.pass) || Boolean(hand?.pass),
           // steal: its own key/button, or the shoot button when you don't have the ball (X / □, like 2K)
-          steal: pressedK('steal') || Boolean(pad?.steal) || (isTeamMode(mode) && !player.hasBall && (Boolean(pad?.shootPressed) || pressedK('shoot'))),
+          steal: pressedK('steal') || Boolean(pad?.steal) || (isTeamMode(mode) && !(lan.me || player).hasBall && (Boolean(pad?.shootPressed) || pressedK('shoot'))),
           screen: downK('steal') || Boolean(pad?.stealHeld), // held: set a screen when a teammate has the ball
           jump: pressedK('jump') || Boolean(pad?.jump), // rebound / block jump, without the ball
           handsUp: downK('flickUp') || Boolean(pad?.handsUp), // held, without the ball
@@ -447,9 +529,14 @@ renderer.setAnimationLoop((timestamp) => {
   const events = [];
   if (teamGame) {
     // 2v2 / 3v3: the team game moves everyone and the ball (paused while the menu is open)
-    if (!inMenu) teamGame.update(dt, input, rig.yaw());
+    // (a multiplayer game you host keeps going while your menu is open)
+    if (!inMenu || lan.playing) teamGame.update(dt, input, rig.yaw());
+    lan.tick(dt, { ball });
+  } else if (lan.isGuest) {
+    // a game you joined: send your controls to the host, draw what it sends back
+    lan.tick(dt, { input, camYaw: rig.yaw(), shootHeld: !(inMenu || inSettings) && shootHeld, ball });
   } else player.update(dt, input, rig.yaw(), ball, events);
-  if (!teamGame && !player.hasBall) {
+  if (!teamGame && !lan.isGuest && !player.hasBall) {
     stepBall(ball, dt, events);
     // if the ball ends up stuck somewhere, give it back after a while
     looseTime = isResting(ball) ? looseTime + dt : 0;
@@ -461,10 +548,11 @@ renderer.setAnimationLoop((timestamp) => {
   }
   onEvents(events);
   // your marker: on the floor under you in team games, turned to where you face
-  youMarker.visible = Boolean(teamGame);
-  if (teamGame) {
-    youMarker.position.set(player.pos.x, 0.015, player.pos.z);
-    youMarker.rotation.y = player.facing;
+  const me = lan.me || player; // (in a game you joined: your player as the host sends it)
+  youMarker.visible = Boolean(teamGame) || lan.isGuest;
+  if (youMarker.visible) {
+    youMarker.position.set(me.pos.x, 0.015, me.pos.z);
+    youMarker.rotation.y = me.facing;
   }
 
   // spin the ball mesh with its motion
@@ -476,12 +564,14 @@ renderer.setAnimationLoop((timestamp) => {
   }
 
   // full court: the follow camera looks toward the hoop the team with the ball attacks
-  const camHoop = fromFrame({ x: 0, z: COURT.hoopZ }, teamGame?.game.full ? teamGame.game.offense : 0);
+  const camHoop = fromFrame({ x: 0, z: COURT.hoopZ }, lan.isGuest ? (lan.full ? lan.offense : 0) : teamGame?.game.full ? teamGame.game.offense : 0);
   rig.setHoop(camHoop.x, camHoop.z);
-  rig.update(dt, player.pos, ball.p);
-  anchor.set(player.pos.x, 1.6, player.pos.z);
-  hud.setMeter(settings.gameplay.showMeter ? player.meter() : null, anchor, rig.camera, player.contest, player.greenScale);
+  rig.update(dt, me.pos, ball.p);
+  anchor.set(me.pos.x, 1.6, me.pos.z);
+  hud.setMeter(settings.gameplay.showMeter ? me.meter() : null, anchor, rig.camera, me.contest, me.greenScale);
   hud.update(dt);
+  crowd.update(dt);
+  themes.update(dt);
 
   renderer.render(scene, rig.camera);
   fps.tick();
