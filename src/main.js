@@ -49,7 +49,7 @@ themes.set(settings.gameplay.court);
 const rig = makeCameraRig(renderer);
 const fps = makeFpsMeter(fpsEl);
 const hud = makeHud();
-const sound = makeSound({ volume: () => settings.gameplay.volume }); // whistle (made in code with Web Audio)
+const sound = makeSound({ volume: () => settings.gameplay.volume }); // whistle (a CC0 recording), crowd (made in code)
 const keys = makeKeyboard();
 
 // ----- ball -----
@@ -139,7 +139,7 @@ function startMode(m, youRole = 0, netOpts = null) {
       difficulty: () => settings.gameplay.difficulty,
       onPlay: (kind, team) => {
         crowd.react(kind, team);
-        sound.crowd(kind === 'win' || kind === 'score' ? (team === 0 ? 'cheer' : 'boo') : team === 0 ? 'cheer' : null);
+        // (no cheer or boo sound: the crowd's sound stays at one steady level, owner 2026-12-13)
         n.onPlay?.(kind, team);
       },
       onOver: () => {
@@ -570,6 +570,7 @@ renderer.setAnimationLoop((timestamp) => {
   anchor.set(me.pos.x, 1.6, me.pos.z);
   hud.setMeter(settings.gameplay.showMeter ? me.meter() : null, anchor, rig.camera, me.contest, me.greenScale);
   hud.update(dt);
+  sound.murmur(Boolean(mode) && !settingsUI.isOpen); // the crowd talking in the stands (quiet in menus)
   crowd.update(dt);
   themes.update(dt);
 

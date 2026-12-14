@@ -325,7 +325,7 @@ export function makeNetGame({ scene, hud, sound, crowd, settings, saveSettings, 
       const team = msg.team === 1 ? 1 : 0;
       if (!['score', 'steal', 'block', 'win'].includes(msg.kind)) return;
       crowd.react(msg.kind, team);
-      sound.crowd(msg.kind === 'win' || msg.kind === 'score' ? (team === 0 ? 'cheer' : 'boo') : team === 0 ? 'cheer' : null);
+      // (no cheer or boo sound: the crowd's sound stays at one steady level)
     } else if (msg.t === 'end') {
       guestStop();
       endGame();
