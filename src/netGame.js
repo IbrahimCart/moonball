@@ -4,11 +4,15 @@
 // The host's PC runs the whole game (team.js) as usual; each person on another PC controls one
 // player. Guests send their controls every frame and draw the game from the host's snapshots
 // (sim/netCodec.js). Score box, calls, shot feedback, the whistle and the crowd are sent along.
-// The sockets live in the Electron main process (net-main.js); this page talks to them through
-// window.streetball.net. The browser version can't host or join.
+// Two ways to connect, usable together in one game:
+// - the Windows app: a game server in the Electron main process (net-main.js, through
+//   window.streetball.net) that other apps on the WiFi find on their own or join by address;
+// - copy-paste codes (src/rtcLink.js, a direct browser-to-browser link): the web version, and the app
+//   too, so app and web players can play together.
 import { makePlayer } from './player.js';
 import { HOME_COLOURS, AWAY_COLOURS } from './team.js';
 import { lineup } from './sim/roles.js';
+import { makeRtcHost, makeRtcGuest, looksLikeCode } from './rtcLink.js';
 import { cleanName, makeInputSender, makeInputReader, encodeSnapshot, decodeSnapshot } from './sim/netCodec.js';
 
 const SNAP_EVERY = 1 / 60; // seconds between snapshots
@@ -44,6 +48,23 @@ export function makeNetGame({ scene, hud, sound, crowd, settings, saveSettings, 
   const seatsEl = root.querySelector('.seats');
   const startBtn = root.querySelector('button.start');
   const modeBtns = [...root.querySelectorAll('button[data-lanmode]')];
+  const inviteIn = root.querySelector('textarea.invite-in');
+  const replyOut = root.querySelector('textarea.reply-out');
+  const replyBox = root.querySelector('.reply-box');
+  const inviteOut = root.querySelector('textarea.invite-out');
+  const inviteBox = root.querySelector('.invite-box');
+  const replyIn = root.querySelector('textarea.reply-in');
+  // links by code (both the app and the web version) next to the app's WiFi server
+  const RTC_FIRST = 1001; // ids of players who joined by code
+  const rtcHost = makeRtcHost((kind, data) => onNet(kind, data), RTC_FIRST);
+  const rtcGuest = makeRtcGuest((kind, data) => onNet(kind, data));
+  let guestVia = null; // 'wifi' | 'code'
+  const sendTo = (id, msg) => (id >= RTC_FIRST ? rtcHost.send(id, msg) : api?.send(id, msg));
+  const sendAll = (msg) => {
+    api?.send('all', msg);
+    rtcHost.sendAll(msg);
+  };
+  const sendHost = (msg) => (guestVia === 'code' ? rtcGuest.send(msg) : api?.send(0, msg));
 
   let role = null; // null | 'host' | 'guest'
   let mode = '2v2';
@@ -77,9 +98,12 @@ export function makeNetGame({ scene, hud, sound, crowd, settings, saveSettings, 
   }
   function open() {
     show('home');
+    replyBox.hidden = true;
+    inviteIn.value = '';
+    // the web version can't find games or host a server: it plays by codes
+    root.querySelectorAll('.wifi').forEach((x) => (x.hidden = !api));
     if (!api) {
-      status('Multiplayer works in the Windows app (not in the browser version).', 'bad');
-      root.querySelectorAll('.home button.host, .home button.join').forEach((b) => (b.disabled = true));
+      status('');
       return;
     }
     status('Looking for games on your WiFi…');
@@ -108,16 +132,19 @@ export function makeNetGame({ scene, hud, sound, crowd, settings, saveSettings, 
 
   // ---------- host ----------
   async function host() {
-    if (!api) return;
     role = 'host';
-    status('Starting the game server…');
-    const r = await api.host(myName(), mode);
-    if (!r?.ok) {
-      role = null;
-      return;
+    hostAddresses = [];
+    if (api) {
+      // the app: a game server other apps on the WiFi can find (players can also join by code)
+      status('Starting the game server…');
+      const r = await api.host(myName(), mode);
+      if (!r?.ok) {
+        role = null;
+        return;
+      }
+      api.find(false);
+      hostAddresses = r.addresses || [];
     }
-    api.find(false);
-    hostAddresses = r.addresses || [];
     lobby = { mode, hostName: myName(), seats: seatsFor(mode) };
     lobby.seats[0].id = 0;
     lobby.seats[0].name = myName();
@@ -135,8 +162,8 @@ export function makeNetGame({ scene, hud, sound, crowd, settings, saveSettings, 
   function shareLobby() {
     if (role !== 'host') return;
     const open = lobby.seats.filter((s) => s.id == null).length;
-    api.setInfo({ open, mode: lobby.mode });
-    api.send('all', { t: 'lobby', lobby, playing });
+    api?.setInfo({ open, mode: lobby.mode });
+    sendAll({ t: 'lobby', lobby, playing });
     paintLobby();
   }
   function setMode(m) {
@@ -170,7 +197,8 @@ export function makeNetGame({ scene, hud, sound, crowd, settings, saveSettings, 
     if (msg.t === 'hello') {
       const name = cleanName(msg.name) || `Guest ${from}`;
       clients.set(from, { name, reader: makeInputReader() });
-      api.send(from, { t: 'welcome', id: from });
+      sendTo(from, { t: 'welcome', id: from });
+      status(`${name} joined`);
       // a free seat (Moon team first), unless the game is on
       if (!playing) {
         const free = lobby.seats.find((s) => s.id == null);
@@ -212,7 +240,7 @@ export function makeNetGame({ scene, hud, sound, crowd, settings, saveSettings, 
           last[m] = s;
           a = [s];
         }
-        api.send('all', { t: 'h', m, a });
+        sendAll({ t: 'h', m, a });
       };
     }
     return w;
@@ -222,7 +250,7 @@ export function makeNetGame({ scene, hud, sound, crowd, settings, saveSettings, 
       ...sound,
       whistle: (k) => {
         sound.whistle(k);
-        api.send('all', { t: 'w', k });
+        sendAll({ t: 'w', k });
       },
     };
   }
@@ -238,15 +266,15 @@ export function makeNetGame({ scene, hud, sound, crowd, settings, saveSettings, 
     game = startHostGame(lobby.mode, mySeat.slot, {
       humans,
       remoteInput: (id) => clients.get(id)?.reader.frame() || null,
-      tell: (id, text, tone) => api.send(id, { t: 'h', m: 'flash', a: [text, tone] }),
+      tell: (id, text, tone) => sendTo(id, { t: 'h', m: 'flash', a: [text, tone] }),
       youName: myName(),
       hud: wrapHud(),
       sound: wrapSound(),
-      onPlay: (kind, team) => api.send('all', { t: 'c', kind, team }),
+      onPlay: (kind, team) => sendAll({ t: 'c', kind, team }),
     });
     // who is who: the guests build the same players in the same order
     const players = game.players.map((x) => ({ team: x.team, slot: x.slot, name: x.name, id: x.isYou ? 0 : x.human ?? null }));
-    api.send('all', { t: 'start', mode: lobby.mode, court: settings.gameplay.court, players });
+    sendAll({ t: 'start', mode: lobby.mode, court: settings.gameplay.court, players });
     shareLobby();
     snapT = 0;
     void n;
@@ -261,6 +289,7 @@ export function makeNetGame({ scene, hud, sound, crowd, settings, saveSettings, 
       return;
     }
     role = 'guest';
+    guestVia = 'wifi';
     status(`Connecting to ${a}…`);
     const r = await api.join(a);
     if (!r?.ok) {
@@ -271,7 +300,7 @@ export function makeNetGame({ scene, hud, sound, crowd, settings, saveSettings, 
   function guestMessage(msg) {
     if (msg.t === 'welcome') {
       myId = Number(msg.id) | 0;
-      api.find(false);
+      api?.find(false);
       status('');
       show('lobby');
     } else if (msg.t === 'lobby') {
@@ -388,8 +417,11 @@ export function makeNetGame({ scene, hud, sound, crowd, settings, saveSettings, 
     const isHost = role === 'host';
     lobbyTitle.textContent = `${lobby.mode} · ${isHost ? 'your game' : `${lobby.hostName}'s game`}`;
     lobbyAddr.textContent = isHost
-      ? `Friends on your WiFi will see this game in their list, or can type: ${hostAddresses.join(' or ') || 'this PC\'s address'}`
+      ? api
+        ? `Friends with the app on your WiFi will see this game in their list, or can type: ${hostAddresses.join(' or ') || 'this PC\'s address'}. Anyone (app or web) can join with a code.`
+        : 'Invite friends with a code (they can play in the web version or the app, on the same network).'
       : 'Waiting for the host to start';
+    root.querySelector('.lobby .invite-row').hidden = !isHost || playing;
     modeBtns.forEach((b) => {
       b.hidden = !isHost;
       b.classList.toggle('sel', b.dataset.lanmode === lobby.mode);
@@ -410,7 +442,7 @@ export function makeNetGame({ scene, hud, sound, crowd, settings, saveSettings, 
         b.addEventListener('click', () => {
           if (isHost) {
             if (sit(0, team, s.slot)) shareLobby();
-          } else api.send(0, { t: 'seat', team, slot: s.slot });
+          } else sendHost({ t: 'seat', team, slot: s.slot });
         });
         col.append(b);
       }
@@ -427,6 +459,10 @@ export function makeNetGame({ scene, hud, sound, crowd, settings, saveSettings, 
     const wasPlaying = playing;
     if (role === 'guest') guestStop();
     if (api) api.stop();
+    rtcHost.close();
+    rtcGuest.close();
+    guestVia = null;
+    inviteBox.hidden = true;
     role = null;
     lobby = null;
     clients.clear();
@@ -436,15 +472,15 @@ export function makeNetGame({ scene, hud, sound, crowd, settings, saveSettings, 
   }
 
   // ---------- events from the network ----------
-  if (api) {
-    api.on((kind, data) => {
+  function onNet(kind, data) {
+    {
       if (kind === 'found') {
         if (role) return;
         found.set(data.address, { name: cleanName(data.name) || 'Someone', mode: data.mode, open: Number(data.open) || 0, at: performance.now() });
         paintFound();
         if (!statusEl.textContent.startsWith('Connecting')) status('');
       } else if (kind === 'status') {
-        if (data.kind === 'connected') api.send(0, { t: 'hello', name: myName() });
+        if (data.kind === 'connected') sendHost({ t: 'hello', name: myName() });
         else if (data.kind === 'error') status(cleanText(data.text), 'bad');
         else if (data.kind === 'closed' && role === 'guest') {
           const wasPlaying = playing;
@@ -461,8 +497,59 @@ export function makeNetGame({ scene, hud, sound, crowd, settings, saveSettings, 
         if (role === 'host') hostMessage(data.from, data.msg);
         else if (role === 'guest') guestMessage(data.msg);
       }
-    });
+    }
   }
+  api?.on(onNet);
+
+  // ---------- codes ----------
+  const copy = async (box) => {
+    box.select();
+    try {
+      await navigator.clipboard.writeText(box.value);
+      status('Copied', '');
+    } catch {
+      status('Press Ctrl+C to copy', '');
+    }
+  };
+  // guest: paste the host's invite, get a reply code to send back
+  root.querySelector('button.make-reply').addEventListener('click', async () => {
+    if (!looksLikeCode(inviteIn.value)) return status('Paste the invite code the host sent you (it starts with MB1)', 'bad');
+    try {
+      leave();
+      role = 'guest';
+      guestVia = 'code';
+      api?.find(false);
+      status('Making your reply code…');
+      replyOut.value = await rtcGuest.answer(inviteIn.value);
+      replyBox.hidden = false;
+      status('Send this reply code to the host. You join when they paste it.');
+    } catch (e) {
+      role = null;
+      guestVia = null;
+      status(`That code didn't work: ${cleanText(e.message)}`, 'bad');
+    }
+  });
+  root.querySelector('button.copy-reply').addEventListener('click', () => copy(replyOut));
+  // host: make an invite for one friend, then paste their reply
+  root.querySelector('button.invite').addEventListener('click', async () => {
+    if (role !== 'host') return;
+    status('Making an invite code…');
+    inviteOut.value = await rtcHost.invite();
+    replyIn.value = '';
+    inviteBox.hidden = false;
+    status('Send the invite code to your friend, then paste their reply code here.');
+  });
+  root.querySelector('button.copy-invite').addEventListener('click', () => copy(inviteOut));
+  root.querySelector('button.connect').addEventListener('click', async () => {
+    if (!looksLikeCode(replyIn.value)) return status('Paste the reply code your friend sent back (it starts with MB1)', 'bad');
+    try {
+      await rtcHost.accept(replyIn.value);
+      status('Connecting…');
+      inviteBox.hidden = true;
+    } catch (e) {
+      status(`That code didn't work: ${cleanText(e.message)}`, 'bad');
+    }
+  });
 
   // ---------- buttons ----------
   root.querySelector('button.host').addEventListener('click', host);
@@ -520,10 +607,10 @@ export function makeNetGame({ scene, hud, sound, crowd, settings, saveSettings, 
         snapT += dt;
         if (snapT >= SNAP_EVERY) {
           snapT = 0;
-          api.send('all', encodeSnapshot({ players: game.players, ball, offense: game.game.offense, full: game.game.full }));
+          sendAll(encodeSnapshot({ players: game.players, ball, offense: game.game.offense, full: game.game.full }));
         }
       } else if (role === 'guest' && game) {
-        api.send(0, sendInput(input, camYaw, shootHeld));
+        sendHost(sendInput(input, camYaw, shootHeld));
         guestUpdate(dt, ball);
       }
     },
@@ -532,12 +619,12 @@ export function makeNetGame({ scene, hud, sound, crowd, settings, saveSettings, 
       if (role !== 'host') return;
       playing = false;
       game = null;
-      api.send('all', { t: 'end' });
+      sendAll({ t: 'end' });
       shareLobby();
       openLobbyAgain();
     },
     leave,
     /** for automated checks */
-    debug: { host, join, sit: (team, slot) => (role === 'host' ? sit(0, team, slot) && shareLobby() : api.send(0, { t: 'seat', team, slot })), start: startAsHost, setMode, get lobby() { return lobby; }, get clients() { return clients.size; } },
+    debug: { host, join, rtcHost, rtcGuest, codeJoin: () => { role = 'guest'; guestVia = 'code'; }, sit: (team, slot) => (role === 'host' ? sit(0, team, slot) && shareLobby() : sendHost({ t: 'seat', team, slot })), start: startAsHost, setMode, get lobby() { return lobby; }, get clients() { return clients.size; } },
   };
 }

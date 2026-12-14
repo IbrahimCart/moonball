@@ -59,11 +59,23 @@
           <button type="button" data-hostmode="3v3" class="small">3v3</button>
           <button type="button" class="host"><b>Host a game</b><small>Friends join you</small></button>
         </div>
-        <h2>Games on your WiFi</h2>
-        <div class="found"></div>
-        <div class="row">
+        <h2 class="wifi">Games on your WiFi</h2>
+        <div class="found wifi"></div>
+        <div class="row wifi">
           <input class="addr" type="text" placeholder="or type the host's address, like 192.168.1.20" autocomplete="off" spellcheck="false">
           <button type="button" class="join small">Join</button>
+        </div>
+        <h2>Join with a code</h2>
+        <p class="sub">The host makes an invite code and sends it to you (text, chat, anything). Works between the web version and the app, on the same network.</p>
+        <div class="row">
+          <textarea class="invite-in" rows="2" placeholder="Paste the host's invite code (starts with MB1)" spellcheck="false"></textarea>
+          <button type="button" class="make-reply small">Make reply code</button>
+        </div>
+        <div class="reply-box" hidden>
+          <div class="row">
+            <textarea class="reply-out" rows="2" readonly spellcheck="false"></textarea>
+            <button type="button" class="copy-reply small">Copy</button>
+          </div>
         </div>
         <button type="button" class="back">Back</button>
       </div>
@@ -76,6 +88,19 @@
         </div>
         <p class="sub">Click a spot to play it. Empty spots are AI. The host plays for the Moon team.</p>
         <div class="seats"></div>
+        <div class="invite-row">
+          <button type="button" class="invite"><b>Invite a player with a code</b><small>One code per friend: send it, then paste their reply</small></button>
+          <div class="invite-box" hidden>
+            <div class="row">
+              <textarea class="invite-out" rows="2" readonly spellcheck="false"></textarea>
+              <button type="button" class="copy-invite small">Copy</button>
+            </div>
+            <div class="row">
+              <textarea class="reply-in" rows="2" placeholder="Paste their reply code (starts with MB1)" spellcheck="false"></textarea>
+              <button type="button" class="connect small">Connect</button>
+            </div>
+          </div>
+        </div>
         <div class="row">
           <button type="button" class="start"><b>Start</b></button>
           <button type="button" class="leave">Leave</button>
