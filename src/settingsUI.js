@@ -228,6 +228,7 @@ export function makeSettingsUI({ settings, onChange, getRawPad, hands, listCamer
 
   function buildGameplay() {
     return [
+      range('Sound volume', 'gameplay.volume', (v) => `${Math.round(v * 100)}%`, 'The referee\'s whistle'),
       select('Difficulty', 'gameplay.difficulty', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], 'How well the other team shoots (2v2 / 3v3)'),
       toggle('Face the rim when you stop', 'gameplay.faceRim', 'With the ball, your player turns back to the basket'),
       toggle('Show the shot meter', 'gameplay.showMeter'),

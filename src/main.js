@@ -43,7 +43,7 @@ const env = buildEnvironment(scene);
 const rig = makeCameraRig(renderer);
 const fps = makeFpsMeter(fpsEl);
 const hud = makeHud();
-const sound = makeSound(); // whistle (made in code with Web Audio)
+const sound = makeSound({ volume: () => settings.gameplay.volume }); // whistle (made in code with Web Audio)
 const keys = makeKeyboard();
 
 // ----- ball -----
