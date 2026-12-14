@@ -59,6 +59,7 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
     deny: 0, // off-ball defense: arm out in the passing lane on this side (1 right, -1 left, 0 none)
     passAnim: 0, // seconds left of a two-hand pass (animation)
     hoop: 0, // the hoop this player attacks: 0 = near, 1 = far (full-court 3v3; set by team.js)
+    lookAt: null, // {x,z} to look at when standing without the ball (team games: defense = your man, offense = the ball; set by team.js)
     faceTarget: null, // {x,z} to stay facing while moving without the ball (defense: slide, don't turn and run; set by team.js)
     finish: null, // a layup or dunk in progress: {kind, phase: 'gather'|'air', t, from}
     rebJump: false, // in the air from the jump button (rebound / block): both arms up
@@ -167,8 +168,12 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
     }
     // (facing is held during a dribble move so its sideways burst doesn't spin the player)
     else if (speed > 0.4 && !p.move) targetFacing = Math.atan2(p.vel.x, p.vel.z);
-    else if (p.faceRim && !p.move && speed <= 0.4) {
-      // stopped: square up to the rim (a little slower, so it reads as a turn, not a snap)
+    else if (p.lookAt && !p.hasBall && !p.move && speed <= 0.6) {
+      // stopped without the ball in a team game: defense watches your man, offense watches the ball
+      targetFacing = Math.atan2(p.lookAt.x - p.pos.x, p.lookAt.z - p.pos.z);
+      turnRate = 9;
+    } else if (p.faceRim && !p.move && speed <= 0.4 && (p.hasBall || !p.lookAt)) {
+      // stopped with the ball (or in Freestyle): square up to the rim (a little slower, so it reads as a turn)
       targetFacing = towardRim;
       turnRate = 7;
     }

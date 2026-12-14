@@ -116,6 +116,7 @@ function startMode(m, youRole = 0) {
   env.setFullCourt(full);
   player.hoop = 0; // your team always attacks the near hoop
   player.faceTarget = null;
+  player.lookAt = null;
   if (isTeamMode(m)) {
     teamGame = makeTeamGame({ scene, mode: m, you: player, ball, hud, rumble, youRole, sound, onOver: () => openMenu({ over: true }) });
   } else {

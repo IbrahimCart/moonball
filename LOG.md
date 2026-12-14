@@ -745,6 +745,12 @@ Prompt (summary): no steal animation (reaching, playing the passing lane); no wa
 - **Tested:** the packaged app (`dist/win-unpacked`, data kept in `.userdata/packaged`) ran `team-check`: a 3v3 against AI, 0-2 after 22 s, score box and your ring showing, no page errors.
 - **Not tested:** running the installer itself (install, Start menu shortcut, uninstall), hand mode and a controller in the installed app.
 
+## 2026-12-13: Who looks where (branch `step-5b-facing`)
+- **Owner's ask:** the defense was forced to look at the rim. Only the offense dribbling the ball should face the rim; offensive players without the ball look at the ball handler (or the ball when it's shot); defenders always look at their man.
+- **Change:** a new `lookAt` target (`player.js`), used when a player without the ball is standing still (under 0.6 m/s), set every frame in `team.js`: defense = their man, offense = the ball handler, or the ball when nobody holds it. Face-the-rim when stopped now only applies with the ball (and in Freestyle). Sliding on defense (`faceTarget`) and box-outs are unchanged.
+- **Tested:** `npm test` 161/161. Electron (`tests/smoke/look-check.js`, 2v2, AI playing): standing players sampled for 5 s: handler to the rim avg 0° (65 samples), defense to their man avg 0°, worst 1° (129), off-ball offense to the handler avg 0° (65).
+- **Not tested:** how it feels with you on defense with a controller.
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).

@@ -716,6 +716,13 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
         const man = pl.isYou ? (flat(nowHolder.p.pos, pl.p.pos) < 3.5 && spd < 3.2 ? nowHolder.p.pos : null) : manOf(pl).p.pos;
         pl.p.faceTarget = !man || (!pl.isYou && (spd > 4.6 || flat(man, pl.p.pos) > 4.5)) ? null : { x: man.x, z: man.z };
       } else pl.p.faceTarget = null;
+      // standing still: the defense watches its man, the offense watches the ball (the handler, or the
+      // ball itself when it's shot, passed or loose). Only the ball handler squares up to the rim.
+      if (pl.p.hasBall) pl.p.lookAt = null;
+      else if (pl.team !== game.offense) {
+        const man = manOf(pl).p.pos;
+        pl.p.lookAt = { x: man.x, z: man.z };
+      } else pl.p.lookAt = nowHolder ? { x: nowHolder.p.pos.x, z: nowHolder.p.pos.z } : { x: ball.p.x, z: ball.p.z };
       // boxing out: face the rim the shot is going at
       if (pl.p.boxOut && shot) pl.p.faceTarget = W({ x: 0, z: COURT.hoopZ }, shot.hoop);
     }
