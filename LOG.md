@@ -751,6 +751,29 @@ Prompt (summary): no steal animation (reaching, playing the passing lane); no wa
 - **Tested:** `npm test` 161/161. Electron (`tests/smoke/look-check.js`, 2v2, AI playing): standing players sampled for 5 s: handler to the rim avg 0° (65 samples), defense to their man avg 0°, worst 1° (129), off-ball offense to the handler avg 0° (65).
 - **Not tested:** how it feels with you on defense with a controller.
 
+## 2026-12-13: Feedback round after the final (steps 5c–5f, one branch each)
+**Owner's ask:** "The AIs seem to be too good … it seems like they don't miss shots", "on the 2v2 let the game move all the players to a starting position on their own so the controlled player can't move around and get into an advantageous position before the ball is checked up", "The whistle is too loud and doesnt sound like a refereees whistle", and a HUD layout from two reference screenshots: scoreboard bottom right, violations above it, shot feedback at the top, your stats at the top right.
+
+### 5c: AI shooting follows the ratings (branch `step-5c-ai-shooting`)
+- **Cause:** the AI's release spread was so tight that open shooters hit the green 70% (rating 77) to 99% (rating 95) of the time, measured over 20,000 simulated releases. In the game, AI jump shots went 5/5 (4 greens).
+- **Change:** `aiGreenChance(rating, contest, difficulty)`: open 38% at 80, about 1.1% more per point (12–62%), shrunk by the contest like the green window. `aiReleaseMeter` releases in the green with that chance (allowing for the frame it lets go on), otherwise early or late past it. A **Difficulty** setting (Easy 0.65×, Normal, Hard 1.3×) applies to the other team's jump shots, and to their layups and dunks (0.85× / 1.08×). Your AI teammates play Normal. Shot counters per team (`counts.jumpers`, `greens`, `finishes`, ...).
+- **Tested:** `npm test` 165/165 (new `tests/aiShooting.test.mjs`: green rates match the model within 2%, better shooters green more, contest and difficulty lower or raise it, misses land both early and late; settings test for the difficulty). Electron (`tests/smoke/ai-shooting-check.js`, 2 min each, 2v2 and 3v3): AI jump shots 2/5 with 1 green, layups and dunks 10/21. The AI takes few jump shots, so the unit tests are the real measure.
+
+### 5d: 2v2 starting spots (branch `step-5d-check-positions`)
+- **Change:** on the half court, during a dead ball everyone, you too, walks to a starting spot on their own (your stick is ignored; pass still calls for the inbound or makes it), and the inbound waits until everyone is within 0.45 m of their spot (at most 4 s). Full court (3v3) is unchanged.
+- **Tested:** Electron (`tests/smoke/check-spots-check.js`): their guard steps out while you hold the stick toward the far corner. You walked from (-5, 4) to your receiver spot at (4.9, 3.1) anyway, and the inbound went when everyone was within 0.19–0.44 m of their spot.
+
+### 5e: A real referee's whistle (branch `step-5e-whistle`)
+- **Change:** `src/sound.js` now makes a pealess whistle like basketball referees use: three chamber notes (2.65, 2.95, 3.32 kHz) that beat against each other, breath noise, a small pitch jump at the start and a sharp stop. Short blast for a basket, two for an out, a long one for the shot clock or the end. It follows a new **Sound volume** slider (Settings > Gameplay; the setting existed but did nothing).
+- **Tested:** Electron (`tests/smoke/whistle-check.js`, rendered offline): at the default volume, loudness -23.4 dBFS (peak -14.9) against the old whistle's -17.4 dBFS (peak -10.2): 6 dB quieter. Strongest frequency 2650 Hz.
+- **Not tested:** how it sounds. I can't listen; the owner needs to.
+
+### 5f: HUD layout (branch `step-5f-hud`)
+- **Change:** the layout from the owner's reference screenshots, in Moonball's own style (no copied logos or design): shot feedback at the top centre after every shot (whose shot; TIMING Perfect / Good / Early / Late or the layup / dunk make chance; CONTEST; DISTANCE in feet and inches; then the result: Made / Swish +2 or +3 with the assist, Missed, Blocked by …, No basket), your stats at the top right (team games PTS, REB, AST, FG%; Freestyle PTS, FG, FG%), calls above the score box (steals and tips now say who there instead of in the middle). Rebounds count when you pick up a missed shot; assists when your pass is caught less than 5 s before a basket.
+- **Tested:** Electron (`tests/smoke/hud-check.js`): an open perfect jump shot showed "Your shot · Perfect · Open 0% · 19'9" · Swish +2", stats 2 PTS 0 REB 0 AST 100 FG%, score 2–0 with "Make it, take it · Your ball" above it. Another run showed "Blocked by Opponent SG".
+- **Not tested:** assists and rebounds in a real game, very small windows.
+- **Note:** fouls and a 5-second rule don't exist in the game yet, so there are no such calls.
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).
