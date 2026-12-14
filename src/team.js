@@ -21,10 +21,10 @@ import { toFrame, fromFrame, courtEndZ } from './sim/layout.js';
 import { inboundSpot, receiverSpots } from './sim/inbound.js';
 import { lineup, shotKind, defenseScale, stripScale, tipScale, threeOpenness } from './sim/roles.js';
 
-// Both teams have the same lineup of roles (sim/roles.js). Your team wears white and orange, the
-// other team navy and blue; each role has its own body size, visor and number.
-const HOME_COLOURS = { suit: 0xf1f0ea, accent: 0xd4521c };
-const AWAY_COLOURS = { suit: 0x2c3a52, accent: 0x38b6ff };
+// Both teams have the same lineup of roles (sim/roles.js). Your team is the Moon team (white and moon
+// blue), the other team the Sun team (gold and orange); each role has its own body size, visor and number.
+const HOME_COLOURS = { suit: 0xeef1f6, accent: 0x5b9dff }; // Moon team
+const AWAY_COLOURS = { suit: 0xe8a93a, accent: 0xd8501c }; // Sun team
 
 const PICKUP_RANGE = 0.85; // same as player.js
 const BODY_GAP = 0.7; // two players never get closer than this (centre to centre)
@@ -58,7 +58,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     if (i === youSlot) continue;
     add(makePlayer(scene, { ...HOME_COLOURS, ...roles[i].look }, { ratings: roles[i].ratings }), 0, i, false, `Teammate ${++mateNo}`);
   }
-  for (let i = 0; i < n; i++) add(makePlayer(scene, { ...AWAY_COLOURS, ...roles[i].look }, { ratings: roles[i].ratings }), 1, i, false, `Opponent ${roles[i].short}`);
+  for (let i = 0; i < n; i++) add(makePlayer(scene, { ...AWAY_COLOURS, ...roles[i].look }, { ratings: roles[i].ratings }), 1, i, false, `Sun ${roles[i].short}`);
   for (const x of all) x.role = roles[x.slot];
   /** the hoop a team attacks: on a full court your team the near one (0), the other team the far one (1) */
   const hoopOf = (t) => (game.full ? t : 0);

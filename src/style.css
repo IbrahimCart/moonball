@@ -121,7 +121,7 @@ html, body {
   overflow: hidden;
   background: rgba(10, 12, 20, 0.82);
   border: 1px solid rgba(255, 255, 255, 0.18);
-  box-shadow: inset 0 3px 0 #d4521c;
+  box-shadow: inset 0 3px 0 #8cc0ff;
   pointer-events: none;
 }
 #score > div { display: grid; justify-items: center; min-width: 48px; padding: 7px 10px 6px; }
@@ -349,17 +349,17 @@ html, body {
   border-radius: 8px;
   background: rgba(10, 12, 20, 0.82);
   border: 1px solid rgba(255, 255, 255, 0.16);
-  border-right: 4px solid #d4521c;
+  border-right: 4px solid #8cc0ff;
   opacity: 0;
   transform: translateY(8px);
   transition: opacity 0.2s, transform 0.2s;
 }
 #teambox .pop.on { opacity: 1; transform: none; }
-#teambox .pop.them { border-right-color: #38b6ff; }
+#teambox .pop.them { border-right-color: #ffb02e; }
 #teambox .pop small { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.75; }
 #teambox .pop b { font-size: 18px; font-weight: 800; }
-#teambox .pop.us b { color: #ffb35c; }
-#teambox .pop.them b { color: #7fd3ff; }
+#teambox .pop.us b { color: #a9d0ff; }
+#teambox .pop.them b { color: #ffc04d; }
 #teambox .row {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
@@ -372,8 +372,15 @@ html, body {
 #teambox .side { position: relative; display: grid; justify-items: center; padding: 6px 14px 10px; }
 #teambox .side span { font-size: 11px; font-weight: 700; letter-spacing: 0.16em; opacity: 0.8; }
 #teambox .side b { font-size: 30px; font-weight: 900; line-height: 1.05; font-variant-numeric: tabular-nums; }
-#teambox .us { box-shadow: inset 0 3px 0 #d4521c; }
-#teambox .them { box-shadow: inset 0 3px 0 #38b6ff; }
+#teambox .us { box-shadow: inset 0 3px 0 #8cc0ff; }
+#teambox .them { box-shadow: inset 0 3px 0 #ffb02e; }
+/* team icons: a crescent moon and a sun (inline SVG) */
+#teambox .side span { display: flex; align-items: center; gap: 5px; }
+#teambox .icon { width: 17px; height: 17px; }
+#teambox .us .icon path { fill: #dfe9f7; }
+#teambox .us .icon .crater { fill: #9fb3cc; }
+#teambox .them .icon circle { fill: #ffc04d; }
+#teambox .them .icon .rays path { stroke: #ffc04d; stroke-width: 2; stroke-linecap: round; fill: none; }
 #teambox .side.ball::after {
   content: '';
   position: absolute;
@@ -383,9 +390,9 @@ html, body {
   height: 6px;
   margin-left: -3px;
   border-radius: 50%;
-  background: #ffb35c;
+  background: #a9d0ff;
 }
-#teambox .them.ball::after { background: #7fd3ff; }
+#teambox .them.ball::after { background: #ffc04d; }
 #teambox .clock {
   display: grid;
   place-items: center;

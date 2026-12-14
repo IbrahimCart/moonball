@@ -62,7 +62,7 @@ export function makeHud() {
     },
     /** Pop-up above the score box: whose ball it is now (0 = yours) and why. */
     possession(team, why = '') {
-      pop.querySelector('b').textContent = team === 0 ? 'Your ball' : 'Opponent ball';
+      pop.querySelector('b').textContent = team === 0 ? 'Moon ball' : 'Sun ball'; // your team is the Moon team
       pop.querySelector('small').textContent = why;
       pop.className = `pop on ${team === 0 ? 'us' : 'them'}`;
       popTimer = 2.8;
