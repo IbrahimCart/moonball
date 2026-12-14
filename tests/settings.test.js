@@ -87,3 +87,10 @@ test('key and button names read nicely', async () => {
   assert.equal(padLabel(7), 'RT');
   assert.equal(padLabel(-1), '(none)');
 });
+
+test('difficulty: easy / normal / hard, anything else is normal', async () => {
+  const { sanitizeSettings } = await import('../src/sim/settingsCore.js');
+  assert.equal(sanitizeSettings({}).gameplay.difficulty, 'normal');
+  assert.equal(sanitizeSettings({ gameplay: { difficulty: 'hard' } }).gameplay.difficulty, 'hard');
+  assert.equal(sanitizeSettings({ gameplay: { difficulty: 'insane' } }).gameplay.difficulty, 'normal');
+});

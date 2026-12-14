@@ -118,7 +118,7 @@ function startMode(m, youRole = 0) {
   player.faceTarget = null;
   player.lookAt = null;
   if (isTeamMode(m)) {
-    teamGame = makeTeamGame({ scene, mode: m, you: player, ball, hud, rumble, youRole, sound, onOver: () => openMenu({ over: true }) });
+    teamGame = makeTeamGame({ scene, mode: m, you: player, ball, hud, rumble, youRole, sound, difficulty: () => settings.gameplay.difficulty, onOver: () => openMenu({ over: true }) });
   } else {
     player.setLook(YOU_LOOK, null); // back to your own astronaut, average ratings
     player.placeAt(0, 2.5);

@@ -10,7 +10,7 @@
 // getting the ball walks to it, carries it out of bounds (where sim/inbound.js says) and passes it in.
 import { makePlayer, REACH_TIME } from './player.js';
 import { createGame, gainPossession, updateClear, scoreBasket, isOut, outOfBounds, tickClock, resetClock, shotClockViolation } from './sim/teamRules.js';
-import { CHECK, assignSpots, defendSpot, decideWithBall, pickReleaseMeter, choosePassTarget, stealChance, blockChance, isExposed, interceptChance } from './sim/teamAI.js';
+import { CHECK, assignSpots, defendSpot, decideWithBall, aiReleaseMeter, DIFFICULTY, choosePassTarget, stealChance, blockChance, isExposed, interceptChance } from './sim/teamAI.js';
 import { stepBall, isResting, launchBall, BALL_RADIUS } from './sim/ballPhysics.js';
 import { planPass, steerPass } from './sim/pass.js';
 import { meterValue, greenHalf, METER, distanceToHoop, isThreePointer } from './sim/shooting.js';
@@ -19,7 +19,7 @@ import { contestFor } from './sim/contest.js';
 import { LOW_GRAB, HIGH_GRAB } from './sim/rebound.js';
 import { toFrame, fromFrame, courtEndZ } from './sim/layout.js';
 import { inboundSpot, receiverSpots } from './sim/inbound.js';
-import { lineup, aiShootSkill, shotKind, defenseScale, stripScale, tipScale, threeOpenness } from './sim/roles.js';
+import { lineup, shotKind, defenseScale, stripScale, tipScale, threeOpenness } from './sim/roles.js';
 
 // Both teams have the same lineup of roles (sim/roles.js). Your team wears white and orange, the
 // other team navy and blue; each role has its own body size, visor and number.
@@ -40,8 +40,9 @@ const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  * @param o.onOver  called a few seconds after someone reaches 21
  * @param o.youRole which role of the lineup you play (0 = Player 1); teammates take the others
  * @param o.sound   sound effects (whistle)
+ * @param o.difficulty () => 'easy' | 'normal' | 'hard': how well the other team shoots (read live)
  */
-export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, onOver = () => {}, youRole = 0, sound = { whistle() {} } }) {
+export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, onOver = () => {}, youRole = 0, sound = { whistle() {} }, difficulty = () => 'normal' }) {
   const game = createGame(mode);
   const n = game.size;
   const all = [];
@@ -68,6 +69,9 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
   /** a facing angle in the frame of hoop h, in the world (the mirror is a half turn) */
   const WF = (facing, h) => (h ? facing + Math.PI : facing);
   const R = (pl, k) => pl.p.ratings?.[k] ?? 80;
+  /** shooting difficulty multiplier: the setting for the other team, Normal for your teammates */
+  const diffFor = (pl) => (pl.team === 1 ? DIFFICULTY[difficulty()] ?? 1 : 1);
+  const FINISH_DIFF = { easy: 0.85, normal: 1, hard: 1.08 };
   const team = (t) => all.filter((x) => x.team === t);
   const manOf = (pl) => all.find((x) => x.team !== pl.team && x.slot === pl.slot); // matchups by slot
   const opponents = (pl) => all.filter((x) => x.team !== pl.team);
@@ -87,7 +91,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
   let scoreText = '';
   let lastTouch = 0; // team that touched the ball last (out of bounds goes against them)
   let looseWhy = ''; // why the ball is loose (steal, tip, block): said when someone picks it up
-  const counts = { tips: [0, 0], steals: [0, 0], blocks: [0, 0], outs: [0, 0] }; // per team (for checks and a future box score)
+  const counts = { tips: [0, 0], steals: [0, 0], blocks: [0, 0], outs: [0, 0], jumpers: [0, 0], jumpersMade: [0, 0], greens: [0, 0], finishes: [0, 0], finishesMade: [0, 0] }; // per team (for checks and a future box score)
 
   function place(pl, x, z, facing) {
     const p = pl.p;
@@ -429,7 +433,9 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
         ai.mate = d.mate;
       }
       if (ai.action === 'shoot') {
-        ai.releaseAt = pickReleaseMeter(aiShootSkill(R(pl, shotKind(distanceToHoop(me.pos.x, me.pos.z, me.hoop), isThreePointer(me.pos.x, me.pos.z, me.hoop)))));
+        // how often they hit the green follows their rating (and the difficulty, for the other team)
+        const rating = R(pl, shotKind(distanceToHoop(me.pos.x, me.pos.z, me.hoop), isThreePointer(me.pos.x, me.pos.z, me.hoop)));
+        ai.releaseAt = aiReleaseMeter({ rating, contest: me.contest, greenScale: me.greenScale, difficulty: diffFor(pl), frame: dt / METER.fillTime });
         ai.action = null;
         out.shootDown = true;
         return out;
@@ -541,7 +547,12 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
   function onEvent(pl, e) {
     if (e.type === 'shot') {
       lastTouch = pl.team;
-      shot = { team: pl.team, points: e.shot.points, by: pl, age: 0, blocked: false, hoop: pl.p.hoop };
+      shot = { team: pl.team, points: e.shot.points, by: pl, age: 0, blocked: false, hoop: pl.p.hoop, finish: Boolean(e.shot.kind) };
+      if (e.shot.kind) counts.finishes[pl.team]++;
+      else {
+        counts.jumpers[pl.team]++;
+        if (e.shot.grade === 'perfect') counts.greens[pl.team]++;
+      }
       pass = null;
       const fin = e.shot.kind; // 'layup' | 'dunk' | undefined (jump shot)
       const whose = pl.isYou ? 'Your' : `${pl.name}'s`;
@@ -581,6 +592,8 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     shot = null;
     const r = scoreBasket(game, s.team, s.points);
     if (r.counted) {
+      if (s.finish) counts.finishesMade[s.team]++;
+      else counts.jumpersMade[s.team]++;
       const ours = s.team === 0;
       hud.flash(`${e.swish ? 'Swish! ' : ''}${ours ? '' : 'They score '}+${s.points}`, ours ? 'good' : 'bad');
       if (ours) rumble(0.25, 0.5, 180);
@@ -655,6 +668,8 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     }
 
     ballFree = !holder && !dead && game.winner == null;
+    // the other team's layups and dunks follow the difficulty too
+    for (const x of all) x.p.finishScale = x.team === 1 ? FINISH_DIFF[difficulty()] ?? 1 : 1;
     const idle = { forward: 0, right: 0, sprint: false, shootDown: false, shootUp: false };
     for (const pl of all) {
       pl.ai.stealCd = Math.max(0, pl.ai.stealCd - dt);
@@ -771,6 +786,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     for (const x of all) if (!x.isYou) scene.remove(x.p.rig.root);
     you.contest = 0;
     you.catchRange = PICKUP_RANGE;
+    you.finishScale = 1;
   }
 
   setup(0);

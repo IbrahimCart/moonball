@@ -65,6 +65,7 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
     rebJump: false, // in the air from the jump button (rebound / block): both arms up
     catchReady: false, // a pass is coming to this player: hands out (team games)
     ratings, // role ratings (sim/roles.js) in team games; null = average (Freestyle)
+    finishScale: 1, // layup / dunk make chance multiplier (team games: the opponents' difficulty)
     greenScale: 1, // green window size for the shot you'd take from here (from your ratings)
     contest: 0, // how well the nearest defenders contest a shot right now, 0..1 (team games; set by team.js)
   };
@@ -426,7 +427,7 @@ export function makePlayer(scene, look, { shooting = 0.5, ratings = null } = {})
     const f = p.finish;
     f.released = true;
     const rating = f.kind === 'dunk' ? p.ratings?.dunk ?? 75 : p.ratings?.finish ?? 80;
-    const chance = finishChance(f.kind, rating, p.contest);
+    const chance = Math.min(0.97, finishChance(f.kind, rating, p.contest) * p.finishScale);
     const made = Math.random() < chance;
     if (f.kind === 'dunk') {
       const d = planDunk(toFrame(p.pos, p.hoop), made);

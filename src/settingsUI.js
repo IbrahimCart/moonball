@@ -228,7 +228,8 @@ export function makeSettingsUI({ settings, onChange, getRawPad, hands, listCamer
 
   function buildGameplay() {
     return [
-      toggle('Face the rim when you stop', 'gameplay.faceRim', 'After moving, your player turns back to the basket'),
+      select('Difficulty', 'gameplay.difficulty', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], 'How well the other team shoots (2v2 / 3v3)'),
+      toggle('Face the rim when you stop', 'gameplay.faceRim', 'With the ball, your player turns back to the basket'),
       toggle('Show the shot meter', 'gameplay.showMeter'),
       toggle('Show the controls line', 'gameplay.showHelp', 'The help text at the bottom of the screen'),
     ];

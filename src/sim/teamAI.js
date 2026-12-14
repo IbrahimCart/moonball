@@ -1,7 +1,7 @@
 // Decisions for AI teammates and opponents (pure, unit-tested). The Three.js side (src/team.js)
 // turns these into stick input, so AI players move, dribble and shoot with the same code as you.
 import { COURT } from '../courtDims.js';
-import { METER, distanceToHoop, isThreePointer } from './shooting.js';
+import { METER, distanceToHoop, isThreePointer, greenHalf, CONTEST_SHRINK } from './shooting.js';
 
 const HOOP = { x: 0, z: COURT.hoopZ };
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -106,6 +106,45 @@ export function pickReleaseMeter(skill = 0.5, rng = Math.random) {
   const spread = 0.13 - 0.08 * Math.max(0, Math.min(1, skill));
   const g = (rng() + rng() + rng() - 1.5) / 0.5; // about -3..3, roughly normal
   return Math.max(0.3, Math.min(METER.max - 0.01, METER.sweet + g * spread * 0.6));
+}
+
+/**
+ * Difficulty: how often AI shooters hit the green, as a multiple of the Normal rate. Opponents use the
+ * setting (Settings > Gameplay); your AI teammates always play Normal.
+ */
+export const DIFFICULTY = Object.freeze({ easy: 0.65, normal: 1, hard: 1.3 });
+
+/**
+ * Chance that an AI jump shot is released in the green, on Normal: about what a decent human gets
+ * from the same rating. Open: 38% at a rating of 80, about 0.011 more per point (rating 92 ~ 51%,
+ * 77 ~ 35%), between 12% and 62%. A contest shrinks it like it shrinks the green window.
+ */
+export function aiGreenChance(rating = 80, contest = 0, difficulty = 1) {
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const open = clamp(0.38 + (rating - 80) * 0.011, 0.12, 0.62);
+  return clamp(open * (1 - CONTEST_SHRINK * clamp(contest, 0, 1)) * difficulty, 0.02, 0.85);
+}
+
+/**
+ * The meter value an AI shooter lets go at: in the green with aiGreenChance (aimed a little early,
+ * so the frame it actually lets go on still lands in it), otherwise early or late past the green.
+ * @param o.rating      the shooter's rating for this shot (three / mid)
+ * @param o.contest     0..1 at the moment of the shot
+ * @param o.greenScale  the shooter's green window size (roles.greenScale)
+ * @param o.difficulty  a DIFFICULTY value
+ * @param o.frame       meter added per frame (the release lands up to this much after the target)
+ */
+export function aiReleaseMeter({ rating = 80, contest = 0, greenScale = 1, difficulty = 1, frame = 0.02 } = {}, rng = Math.random) {
+  const g = greenHalf(contest, greenScale);
+  if (rng() < aiGreenChance(rating, contest, difficulty)) {
+    // anywhere in the green once the frame lag is added
+    const lo = METER.sweet - g * 0.85;
+    const hi = Math.max(lo, METER.sweet + g * 0.85 - frame);
+    return lo + rng() * (hi - lo);
+  }
+  const side = rng() < 0.5 ? -1 : 1;
+  const off = g + 0.012 + rng() * 0.1; // past the green: from just off it to well off
+  return Math.max(0.3, Math.min(METER.max - 0.01, METER.sweet + side * off - (side > 0 ? 0 : frame)));
 }
 
 /**

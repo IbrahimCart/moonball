@@ -55,7 +55,7 @@ export const DEFAULTS = Object.freeze({
   camera: { view: 0, followDistance: 1, followHeight: 1 },
   controls: { keys: fromList(KEY_ACTIONS), pad: fromList(PAD_ACTIONS), deadzone: 0.2, vibration: true },
   hands: { deviceId: '', mirror: true, preview: true, stickRadius: 0.11, swipeSpeed: 1.4, pinchOn: 0.28, shotLag: 0.06 },
-  gameplay: { faceRim: true, showMeter: true, showHelp: true, volume: 0.8 },
+  gameplay: { faceRim: true, showMeter: true, showHelp: true, volume: 0.8, difficulty: 'normal' },
 });
 
 /** Allowed ranges for number settings (min, max) and the screen's step. */
@@ -136,6 +136,7 @@ export function sanitizeSettings(input) {
       showMeter: bool(gp.showMeter, D.gameplay.showMeter),
       showHelp: bool(gp.showHelp, D.gameplay.showHelp),
       volume: num(volume, 'gameplay.volume', D.gameplay.volume),
+      difficulty: ['easy', 'normal', 'hard'].includes(gp.difficulty) ? gp.difficulty : D.gameplay.difficulty,
     },
   };
 }
