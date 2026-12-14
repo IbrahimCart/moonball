@@ -1,11 +1,35 @@
-// Sound effects, all made in code with Web Audio (no sound files).
+// Sound effects with Web Audio. The referee's whistle is a real recording (CC0, see sim/whistleCut.js),
+// cut into its three calls when the sound starts; everything else (and a fallback whistle, if the
+// recording can't be loaded) is made in code.
 // whistle(): a referee's whistle: one clear high note (about 3 kHz) with a soft overtone an octave up,
 // a slight wobble from the breath, a touch of breath noise, a small pitch jump as the blast starts and a
 // sharp stop. (It used to be three close notes like a pealess whistle's chambers, but they beat against
 // each other about 300 times a second, which sounded like a buzz: owner, 2026-12-13.)
 // Loudness follows Settings > Gameplay > Sound volume.
 
-/** the three chamber notes (Hz) */
+import { cutWhistle } from './sim/whistleCut.js';
+
+/** the recording, relative to the page (index.html) */
+export const WHISTLE_FILE = './src/sounds/referee-whistle.wav';
+/** the recording's level in the game (its peak is about -4 dBFS; this puts it near the old whistle's -15) */
+export const WHISTLE_LEVEL = 0.3;
+
+/** Loads the recording and cuts it into AudioBuffers {short, double, long} for a context. */
+export async function loadWhistleCalls(ctx, url = WHISTLE_FILE) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`whistle: ${res.status}`);
+  const rec = await ctx.decodeAudioData(await res.arrayBuffer());
+  const calls = cutWhistle(rec.getChannelData(0), rec.sampleRate);
+  const out = {};
+  for (const [k, x] of Object.entries(calls)) {
+    const b = ctx.createBuffer(1, x.length, rec.sampleRate);
+    b.copyToChannel(x, 0);
+    out[k] = b;
+  }
+  return out;
+}
+
+/** the made-in-code fallback whistle: its notes (Hz) */
 export const WHISTLE_TONES = Object.freeze([3000, 6000]); // the note and its octave (no beating)
 
 /**
@@ -86,6 +110,7 @@ export function makeSound({ volume = () => 0.8 } = {}) {
   let ctx = null;
   let master = null;
   let noiseBuf = null;
+  let calls = null; // the recording's calls, once loaded
 
   function ready() {
     if (!ctx) {
@@ -95,6 +120,9 @@ export function makeSound({ volume = () => 0.8 } = {}) {
       master = ctx.createGain();
       master.connect(ctx.destination);
       noiseBuf = noiseBuffer(ctx);
+      loadWhistleCalls(ctx)
+        .then((c) => (calls = c))
+        .catch((e) => console.warn(`[sound] using the made-in-code whistle: ${e.message}`));
     }
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     return ctx;
@@ -178,6 +206,17 @@ export function makeSound({ volume = () => 0.8 } = {}) {
       if (v <= 0 || !ready()) return;
       master.gain.value = v;
       const t = ctx.currentTime + 0.01;
+      const rec = calls?.[kind] || calls?.short;
+      if (rec) {
+        const src = ctx.createBufferSource();
+        src.buffer = rec;
+        const g = ctx.createGain();
+        g.gain.value = WHISTLE_LEVEL;
+        src.connect(g);
+        g.connect(master);
+        src.start(t);
+        return;
+      }
       for (const [at, len] of WHISTLE_KINDS[kind] || WHISTLE_KINDS.short) whistleBlast(ctx, master, t + at, len, 1, noiseBuf);
     },
   };

@@ -804,6 +804,14 @@ Prompt (summary): no steal animation (reaching, playing the passing lane); no wa
 - **Not tested:** playing in the two browser tabs (a background tab stops running, so only the tab in front plays); two real devices; Firefox and Safari (only Chromium: the app and the browser pane); a game across different networks (it won't connect without a STUN server, by design).
 - **Note:** if the host switches away from the game window, the game pauses for everyone (the browser stops a page that isn't shown). Same in the app.
 
+## 2026-12-13: A real referee whistle (step 6i, branch `step-6i-whistle-buzz`)
+**Owner's ask:** "when the whisle blows, there is a buzzing sound", then "just look online for a basketball ref whistle" and chose a real recording.
+
+- **Cause of the buzz:** the made-in-code whistle had three close notes (2.65, 2.95, 3.32 kHz) beating about 300 times a second. Real pealess whistles beat too ([windytan](https://www.windytan.com/2015/10/pea-whistle-steganography.html)), but much less. First fix: one clean note with an octave (whistle-after.wav); the owner then asked for a real recording.
+- **Now:** `src/sounds/referee-whistle.wav` ("Referee whistle blow, gymnasium" by SpliceSound, Freesound 218318, **CC0** public domain, checked on the page; the owner downloaded it). `src/sim/whistleCut.js` finds the blast (0.08–0.55 s) and cuts the game's calls: short 1.42 s (the blast and the gym's echo), double 1.64 s (a chirp and the blast), long 2.04 s (the steady middle held, then the echo). Played at 0.3 x Sound volume: peak -15.3 dBFS at the default volume, about the old whistle's level. The made-in-code whistle stays as a fallback. The crowd's boo uses soft triangle voices instead of sawtooth.
+- **Tested:** `npm test` 173/173 (new `tests/whistleCut.test.mjs`: finds the blast, the three calls have the right lengths, end faded out, no clipping). Electron: the calls rendered offline (sent to the owner as whistle-recording.wav); a 2v2 basket blew the whistle with no fallback warning.
+- **Not tested:** how it sounds to a person (the owner listens); the boo change by ear.
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).

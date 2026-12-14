@@ -46,6 +46,7 @@ const MIME = {
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
   '.task': 'application/octet-stream',
+  '.wav': 'audio/wav',
 };
 
 const APP_ORIGIN = `app://${APP_HOST}`;

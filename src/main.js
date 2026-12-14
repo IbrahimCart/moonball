@@ -49,7 +49,7 @@ themes.set(settings.gameplay.court);
 const rig = makeCameraRig(renderer);
 const fps = makeFpsMeter(fpsEl);
 const hud = makeHud();
-const sound = makeSound({ volume: () => settings.gameplay.volume }); // whistle (made in code with Web Audio)
+const sound = makeSound({ volume: () => settings.gameplay.volume }); // whistle (a CC0 recording), crowd (made in code)
 const keys = makeKeyboard();
 
 // ----- ball -----

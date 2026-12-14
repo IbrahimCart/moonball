@@ -153,3 +153,7 @@ npm run serve:web    # then open http://localhost:8001/  (only reachable from th
 ## Privacy
 
 The camera is only used after you switch hand mode on. Nothing is recorded or sent anywhere, and the game works fully offline.
+
+## Credits
+
+- Referee whistle: "Referee whistle blow, gymnasium" by SpliceSound, https://freesound.org/s/218318/ (CC0 1.0, public domain). Cut into the game's calls in `src/sim/whistleCut.js`.
