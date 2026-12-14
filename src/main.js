@@ -161,20 +161,24 @@ function onEvents(events) {
     if (e.type === 'shot') {
       stats.attempts++;
       pendingShot = e.shot;
-      const g = e.shot.grade;
-      if (e.shot.kind) hud.flash(e.shot.kind === 'dunk' ? 'Dunk!' : 'Layup', 'info');
-      else if (g === 'perfect') hud.flash('Perfect release', 'good');
-      else if (g === 'early') hud.flash('Early', 'bad');
-      else if (g === 'late') hud.flash('Late', 'bad');
+      const fin = e.shot.kind;
+      hud.shotFeedback({
+        who: `Your ${fin || (e.shot.points === 3 ? 'three' : 'shot')}`,
+        ours: true,
+        timing: fin ? `${fin === 'dunk' ? 'Dunk' : 'Layup'} ${Math.round(e.shot.chance * 100)}%` : e.shot.grade,
+        contest: Math.round((e.shot.contest || 0) * 100),
+        distance: Math.hypot(player.pos.x, player.pos.z - COURT.hoopZ),
+      });
       hud.setScore(stats.points, stats.made, stats.attempts);
     } else if (e.type === 'score' && pendingShot) {
       stats.made++;
       stats.points += pendingShot.points;
-      hud.flash(`${e.swish ? 'Swish! ' : ''}+${pendingShot.points}`, 'good');
+      hud.shotResult(`${e.swish ? 'Swish' : 'Made'} +${pendingShot.points}`, true);
       rumble(0.25, 0.5, 180);
       hud.setScore(stats.points, stats.made, stats.attempts);
       pendingShot = null;
     } else if (e.type === 'pickup') {
+      if (pendingShot) hud.shotResult('Missed', false);
       pendingShot = null;
     }
   }

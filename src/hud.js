@@ -1,4 +1,5 @@
-// HTML overlay: score, shot meter next to the player, and short messages.
+// HTML overlay: your stats (top right), shot feedback (top centre), the score box and its calls
+// (bottom right, team games), the shot meter next to the player, and short messages.
 import * as THREE from 'three';
 import { METER, greenHalf } from './sim/shooting.js';
 
@@ -17,6 +18,7 @@ export function makeHud() {
   const themEl = box.querySelector('.them');
   const rulesEl = box.querySelector('.rules');
   let popTimer = 0;
+  let statsShown = '';
   let clockShown = '';
   let contestTimer = 0;
 
@@ -31,20 +33,26 @@ export function makeHud() {
   const v = new THREE.Vector3();
 
   return {
+    /** Your stats at the top right: [[label, value], ...] */
+    setStats(items) {
+      const html = items.map(([label, value]) => `<div><b>${value}</b><span>${label}</span></div>`).join('');
+      if (html !== statsShown) {
+        statsShown = html;
+        score.innerHTML = html;
+      }
+    },
     /** Freestyle: points and makes at the top right (and no team box) */
     setScore(points, made, attempts) {
-      score.className = '';
       box.className = '';
       pop.className = 'pop';
       popTimer = 0;
-      score.innerHTML = `<b>${points}</b><span>PTS</span><small>${made}/${attempts} FG</small>`;
+      this.setStats([['PTS', points], ['FG', `${made}/${attempts}`], ['FG%', attempts ? `${Math.round((made / attempts) * 100)}` : '–']]);
     },
     /**
      * Team games: the box at the bottom right. `offense` (0 = your team) gets the dot; `note` is a
      * line under the box (the rules, "take it back", the winner).
      */
     setTeamScore(us, them, offense, note) {
-      score.className = 'off';
       box.className = 'on';
       usEl.querySelector('b').textContent = String(us);
       themEl.querySelector('b').textContent = String(them);
@@ -79,18 +87,42 @@ export function makeHud() {
       meter.style.transform = `translate(${Math.round(x + 46)}px, ${Math.round(y - 60)}px)`;
     },
     /**
-     * Contest banner at the top after every shot in a team game.
-     * @param pct     0..100
-     * @param who     "Your shot", "Teammate 1's shot", ...
-     * @param ourShot true if your team shot (a big contest is bad news), false if you defended
+     * Shot feedback at the top after every shot.
+     * @param o.who      "Your shot", "Teammate 1's layup", ...
+     * @param o.ours     your team shot (a big contest is bad news), or you were defending
+     * @param o.timing   'perfect' | 'good' | 'early' | 'late' for a jump shot, or e.g. 'Layup 73%'
+     * @param o.contest  0..100
+     * @param o.distance metres from the rim
      */
-    showContest(pct, who, ourShot, extra = '') {
-      const level = pct >= 60 ? 'heavy' : pct >= 25 ? 'some' : 'open';
-      const word = level === 'heavy' ? 'Heavily contested' : level === 'some' ? 'Contested' : 'Open';
-      contestEl.innerHTML = `<small>${who}</small><b>${word} · ${pct}%</b><small>${extra}</small>`;
-      const good = ourShot ? level !== 'heavy' : level !== 'open';
-      contestEl.className = `on ${good ? 'good' : 'bad'}`;
-      contestTimer = 2.2;
+    shotFeedback({ who, ours, timing, contest, distance }) {
+      const tone = (good) => (good === ours ? 'good' : 'bad');
+      const T = { perfect: ['Perfect', 'good'], good: ['Good', 'info'], early: ['Early', 'bad'], late: ['Late', 'bad'] }[timing];
+      const timingCell = T ? `<b class="${T[1] === 'info' ? 'info' : ours ? T[1] : T[1] === 'good' ? 'bad' : 'good'}">${T[0]}</b>` : `<b class="info">${timing}</b>`;
+      const level = contest >= 60 ? 'heavy' : contest >= 25 ? 'some' : 'open';
+      const word = level === 'heavy' ? 'Heavy' : level === 'some' ? 'Contested' : 'Open';
+      const ft = distance * 3.28084;
+      let feet = Math.floor(ft);
+      let inches = Math.round((ft - feet) * 12);
+      if (inches === 12) {
+        feet += 1;
+        inches = 0;
+      }
+      contestEl.innerHTML =
+        `<div class="who">${who}</div><div class="cells">` +
+        `<div><span>TIMING</span>${timingCell}</div>` +
+        `<div><span>CONTEST</span><b class="${tone(level !== 'heavy')}">${word} ${contest}%</b></div>` +
+        `<div><span>DISTANCE</span><b>${feet}'${inches}"</b></div></div><div class="result"></div>`;
+      contestEl.className = 'on';
+      contestTimer = 3;
+    },
+    /** The shot's result under the feedback: "Swish +3", "Missed", "Blocked by …"; good = good for you */
+    shotResult(text, good) {
+      const r = contestEl.querySelector('.result');
+      if (!r) return;
+      r.textContent = text;
+      r.className = `result ${good ? 'good' : 'bad'}`;
+      contestEl.className = 'on';
+      contestTimer = Math.max(contestTimer, 2);
     },
     /** team games: seconds left on the shot clock, or null to hide it */
     setShotClock(sec) {

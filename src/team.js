@@ -13,7 +13,7 @@ import { createGame, gainPossession, updateClear, scoreBasket, isOut, outOfBound
 import { CHECK, assignSpots, defendSpot, decideWithBall, aiReleaseMeter, DIFFICULTY, choosePassTarget, stealChance, blockChance, isExposed, interceptChance } from './sim/teamAI.js';
 import { stepBall, isResting, launchBall, BALL_RADIUS } from './sim/ballPhysics.js';
 import { planPass, steerPass } from './sim/pass.js';
-import { meterValue, greenHalf, METER, distanceToHoop, isThreePointer } from './sim/shooting.js';
+import { meterValue, METER, distanceToHoop, isThreePointer } from './sim/shooting.js';
 import { COURT } from './courtDims.js';
 import { contestFor } from './sim/contest.js';
 import { LOW_GRAB, HIGH_GRAB } from './sim/rebound.js';
@@ -91,6 +91,8 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
   let scoreText = '';
   let lastTouch = 0; // team that touched the ball last (out of bounds goes against them)
   let looseWhy = ''; // why the ball is loose (steal, tip, block): said when someone picks it up
+  const yourStats = { pts: 0, reb: 0, ast: 0, fgm: 0, fga: 0 }; // your stats (top right)
+  let gameT = 0; // seconds of play (for assists: a pass that leads to a shot within 5 s)
   const counts = { tips: [0, 0], steals: [0, 0], blocks: [0, 0], outs: [0, 0], jumpers: [0, 0], jumpersMade: [0, 0], greens: [0, 0], finishes: [0, 0], finishesMade: [0, 0] }; // per team (for checks and a future box score)
 
   function place(pl, x, z, facing) {
@@ -273,6 +275,8 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     Object.assign(f, { hasBall: false, move: null, pickupCooldown: 0.45, passAnim: 0.3 });
     to.p.catchRange = 1.15;
     pass = { from, to, age: 0, grace: 0.3, time: plan.time };
+    to.assistFrom = from;
+    to.assistT = gameT;
     lastTouch = from.team;
     shot = null;
   }
@@ -325,9 +329,8 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
         ball.v = { x: tx * 1.6, y: 1.6, z: tz * 1.6 };
         pass = null;
         counts.tips[pl.team]++;
-        looseWhy = 'Tipped pass';
+        looseWhy = `Tipped pass: ${pl.isYou ? 'you' : pl.name}`;
         lastTouch = pl.team;
-        hud.flash(mine ? `Tipped by ${pl.name}!` : `${pl.name} tips the pass`, mine ? 'good' : 'bad');
         rumble(0.3, 0.5, 140);
       }
       return;
@@ -344,7 +347,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
         const az = ball.p.z - pl.p.pos.z;
         const al = Math.hypot(ax, az) || 1;
         ball.v = { x: (ax / al) * 4.5, y: -1, z: (az / al) * 4.5 };
-        hud.flash(mine ? `Blocked by ${pl.name}!` : `${pl.name} blocks it`, mine ? 'good' : 'bad');
+        hud.shotResult(`Blocked by ${pl.isYou ? 'you' : pl.name}`, mine);
         if (mine) rumble(0.4, 0.8, 200);
       }
       return;
@@ -364,10 +367,9 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       shot = null;
       pass = null;
       counts.steals[pl.team]++;
-      looseWhy = 'Steal';
+      looseWhy = `Steal: ${pl.isYou ? 'you' : pl.name}`;
       lastTouch = pl.team;
       pl.ai.stealCd = 0.8;
-      hud.flash(mine ? `Steal by ${pl.name}!` : `${pl.name} steals it`, mine ? 'good' : 'bad');
       rumble(0.3, 0.6, 160);
     }
   }
@@ -563,16 +565,16 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       pass = null;
       const fin = e.shot.kind; // 'layup' | 'dunk' | undefined (jump shot)
       const whose = pl.isYou ? 'Your' : `${pl.name}'s`;
-      const who = `${whose} ${fin || 'shot'}${!pl.isYou && pl.team !== 0 ? ' (your defense)' : ''}`;
-      const extra = fin ? `make chance ${Math.round(e.shot.chance * 100)}%` : `green window ${Math.round((greenHalf(e.shot.contest || 0, e.shot.greenScale || 1) / METER.perfectHalf) * 100)}%`;
-      hud.showContest(Math.round((e.shot.contest || 0) * 100), who, pl.team === 0, extra);
-      if (pl.isYou) {
-        const g = e.shot.grade;
-        if (e.shot.kind) hud.flash(e.shot.kind === 'dunk' ? 'Dunk!' : 'Layup', 'info');
-        else if (g === 'perfect') hud.flash('Perfect release', 'good');
-        else if (g === 'early') hud.flash('Early', 'bad');
-        else if (g === 'late') hud.flash('Late', 'bad');
-      }
+      hud.shotFeedback({
+        who: `${whose} ${fin || (e.shot.points === 3 ? 'three' : 'shot')}`,
+        ours: pl.team === 0,
+        timing: fin ? `${fin === 'dunk' ? 'Dunk' : 'Layup'} ${Math.round(e.shot.chance * 100)}%` : e.shot.grade,
+        contest: Math.round((e.shot.contest || 0) * 100),
+        distance: distanceToHoop(pl.p.pos.x, pl.p.pos.z, pl.p.hoop),
+      });
+      // an assist: a teammate's pass caught less than 5 s before the shot
+      shot.assistFrom = pl.p.assistFrom && pl.p.assistFrom.team === pl.team && gameT - pl.p.assistT < 5 ? pl.p.assistFrom : null;
+      if (pl.isYou) yourStats.fga++;
       // defenders close by jump to contest
       for (const o of opponents(pl)) if (!o.isYou && flat(o.p.pos, pl.p.pos) < 1.8 && Math.random() < 0.7) jump(o);
     } else if (e.type === 'pickup') {
@@ -580,6 +582,11 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       if (shot && shot.rim && shot.team === pl.team) resetClock(game);
       const wasShot = Boolean(shot);
       const wasPass = Boolean(pass) && pass.to !== pl;
+      if (!(pass && pass.to === pl)) pl.p.assistFrom = null; // only a pass caught sets up an assist
+      if (wasShot) {
+        if (!shot.blocked) hud.shotResult('Missed', shot.team !== 0);
+        if (pl.isYou) yourStats.reb++;
+      }
       ballFree = false;
       lastTouch = pl.team;
       pass = null;
@@ -602,7 +609,12 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       if (s.finish) counts.finishesMade[s.team]++;
       else counts.jumpersMade[s.team]++;
       const ours = s.team === 0;
-      hud.flash(`${e.swish ? 'Swish! ' : ''}${ours ? '' : 'They score '}+${s.points}`, ours ? 'good' : 'bad');
+      if (s.by.isYou) {
+        yourStats.fgm++;
+        yourStats.pts += s.points;
+      }
+      if (s.assistFrom && s.assistFrom.isYou) yourStats.ast++;
+      hud.shotResult(`${e.swish ? 'Swish' : 'Made'} +${s.points}${s.assistFrom ? ` · assist ${s.assistFrom.isYou ? 'you' : s.assistFrom.name}` : ''}`, ours);
       if (ours) rumble(0.25, 0.5, 180);
       if (r.winner != null) {
         hud.flash(r.winner === 0 ? `You win ${game.score[0]}–${game.score[1]}!` : `They win ${game.score[1]}–${game.score[0]}`, r.winner === 0 ? 'good' : 'bad');
@@ -614,6 +626,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
       }
     } else if (r.reason === 'clear') {
       hud.possession(game.offense, 'No basket: not taken back');
+      hud.shotResult('No basket: take it back first', s.team !== 0);
       deadBall('top');
     }
     showScore();
@@ -642,6 +655,8 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
   // ----- every frame -----
   function update(dt, youInput, camYaw) {
     freeze = Math.max(0, freeze - dt);
+    gameT += dt;
+    hud.setStats([['PTS', yourStats.pts], ['REB', yourStats.reb], ['AST', yourStats.ast], ['FG%', yourStats.fga ? Math.round((yourStats.fgm / yourStats.fga) * 100) : '–']]);
     if (game.winner != null) {
       overT += dt;
       if (overT > 4.5) {
@@ -802,6 +817,8 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     dispose,
     game,
     counts,
+    /** your stats */
+    yourStats,
     players: all,
     /** the dead ball being walked out and inbounded, or null (for checks) */
     get dead() {
