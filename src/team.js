@@ -186,15 +186,18 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
         d.t = 0;
         if (d.inb.isYou) hud.flash('Inbound it: pass', 'info');
       }
-    } else if (d.t > 0.35) {
+    } else if (!game.full && d.t < 4 && all.some((x) => x !== d.inb && (x.p.deadDist ?? 0) > 0.45)) {
+      // half court: wait until everyone is at their starting spot (at most 4 s)
+      d.waited = d.t;
+    } else if (d.t - (d.waited ?? 0) > 0.35) {
       // set out of bounds, facing in: pass it in
       const mates = off.filter((x) => x !== d.inb);
       let to = null;
       if (d.inb.isYou) {
         to = aimedMate(d.inb.p, youInput, camYaw, mates);
-        if (!to && d.t > 4) to = mates.reduce((a, x) => (!a || openness(x) > openness(a) ? x : a), null);
-      } else if (d.callFor && mates.includes(all[0])) to = all[0];
-      else if (d.t > 0.9) {
+        if (!to && d.t - (d.waited ?? 0) > 4) to = mates.reduce((a, x) => (!a || openness(x) > openness(a) ? x : a), null);
+      } else if (d.callFor && mates.includes(all[0]) && d.t - (d.waited ?? 0) > 0.35) to = all[0];
+      else if (d.t - (d.waited ?? 0) > 0.9) {
         // the most open teammate (you, if you're about as open as the best)
         const score = (x) => openness(x) + (x.isYou ? 0.4 : 0);
         to = mates.reduce((a, x) => (!a || score(x) > score(a) ? x : a), null);
@@ -215,9 +218,12 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     const me = pl.p;
     const idle = { forward: 0, right: 0, sprint: false, shootDown: false, shootUp: false };
     Object.assign(me, { deny: 0, boxOut: false, screening: false });
+    me.deadDist = 0; // how far from their spot (half court: the inbound waits until everyone is there)
     if (pl.isYou && pl !== d.inb) {
       if (youInput.pass && game.offense === pl.team) d.callFor = true; // call for the inbound
-      return { ...idle, forward: youInput.forward, right: youInput.right, sprint: youInput.sprint };
+      // full court: move freely. Half court: everyone, you too, walks to a starting spot on their own,
+      // so nobody gets a head start before the check.
+      if (game.full) return { ...idle, forward: youInput.forward, right: youInput.right, sprint: youInput.sprint };
     }
     if (d.phase === 'whistle') return idle;
     let target = null;
@@ -238,6 +244,7 @@ export function makeTeamGame({ scene, mode, you, ball, hud, rumble = () => {}, o
     const dx = target.x - me.pos.x;
     const dz = target.z - me.pos.z;
     const dist = Math.hypot(dx, dz);
+    if (pl !== d.inb) me.deadDist = dist;
     if (dist < 0.2) return { ...idle, handsUp };
     const k = 0.55 * Math.min(1, dist / 0.8); // a brisk walk (about 2.9 m/s)
     return { ...idle, right: (dx / dist) * k, forward: (-dz / dist) * k, handsUp };
