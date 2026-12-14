@@ -774,6 +774,19 @@ Prompt (summary): no steal animation (reaching, playing the passing lane); no wa
 - **Not tested:** assists and rebounds in a real game, very small windows.
 - **Note:** fouls and a 5-second rule don't exist in the game yet, so there are no such calls.
 
+## 2026-12-13: Moon team vs Sun team, court themes and the crowd (steps 6a–6b)
+**Owner's ask:** "have your team on the scoreboard say Moon team with a moon logo and the oponent team be Sun team with a sun icon. also add the ability to choose different environments following that theme. let the default be the moon theme but make a jungle theme, tokyo city theme, rooftop theme in miami, etc" (and the earlier idea: the court on the Moon with a crowd).
+
+### 6a: Moon team vs Sun team (branch `step-6a-moon-sun-teams`)
+- The score box says MOON and SUN with a crescent moon and a sun drawn in SVG; calls say "Moon ball" / "Sun ball". Your team wears white with moon blue, the Sun team gold with orange. AI opponents are named "Sun PG" etc.
+- **Tested:** Electron screenshot of the score box after a basket (MOON 2, SUN 0, "Moon ball").
+
+### 6b: Court themes and the crowd (branch `step-6b-moon-theme`)
+- **Themes** (`src/themes.js`, all made in code): **The Moon** (default): grey lunar dust, craters, boulders, a ring of mountains, a black sky full of stars, the Earth (oceans, land, clouds, a blue glow) and a lunar lander. **Downtown** (the original court). **Jungle**: giant trees, bushes, a dusk sky and drifting fireflies. **Tokyo**: tall towers with lit windows, made-up neon signs (no real text or brands), lanterns. **Miami rooftop**: the court on a roof deck with palms in planters, pastel buildings below and the ocean at sunset. Each sets the sky, fog, lights, fence look and stands. Picked in Settings > Gameplay > Court; a theme's scenery is built the first time it's picked.
+- **Crowd** (`src/crowd.js`): about 400 astronaut fans (bodies, helmets, visors; three instanced meshes) in four-row stands along both sides and behind the baseline (both baselines on the full court). About two thirds are Moon fans. On a Moon basket, steal or block their fans jump and the Sun fans slump; the other way round for the Sun team. Jumps use the theme's gravity: 1.62 m/s² on the Moon (floaty), Earth gravity elsewhere; the players and the ball keep Earth gravity. Cheers and boos are synthesised in `src/sound.js`.
+- **Tested:** `npm test` 166/166 (new: the court setting). Electron (`tests/smoke/theme-check.js`): screenshots of all five themes in 2v2 and the Moon in 3v3 full court, no errors, 250 fps reported at High quality.
+- **Not tested:** how the cheers and boos sound; the crowd jump in motion (only stills); performance on a slower PC.
+
 ## Credits
 
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).
