@@ -88,7 +88,8 @@ const OVERLAY = `(() => {
       const bones = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
       list.forEach((h, k) => {
         const cx = h.reduce((a, p) => a + p.x, 0) / 21, cy = h.reduce((a, p) => a + p.y, 0) / 21;
-        const P = (p) => [(1 - (cx + (p.x - cx) * 2.2)) * 320, (cy + (p.y - cy) * 2.2) * 240]; // mirrored like the in-game preview, drawn larger
+        const flip = k ? -1 : 1; // the right hand is the mirror image of the left (thumbs toward the middle)
+        const P = (p) => [(1 - (cx + (p.x - cx) * 2.2 * flip)) * 320, (cy + (p.y - cy) * 2.2) * 240]; // mirrored like the in-game preview, drawn larger
         x.strokeStyle = k ? '#ffb347' : '#6fd3ff'; x.lineWidth = 3; x.lineCap = 'round';
         bones.forEach(([a, b]) => { const [x1, y1] = P(h[a]), [x2, y2] = P(h[b]); x.beginPath(); x.moveTo(x1, y1); x.lineTo(x2, y2); x.stroke(); });
         x.fillStyle = '#fff'; h.forEach((p) => { const [px, py] = P(p); x.beginPath(); x.arc(px, py, 3, 0, 7); x.fill(); });
@@ -141,7 +142,7 @@ const HANDS = `(async () => {
   await hold(() => [L(), R('pinch')], 640, 'pinch = shoot');
   await hold(() => [L(), R('open')], 1600, 'open = release');
   await hold(() => [L(), R('fist')], 500, 'fist = ball machine pass');
-  await hold(() => [L(), R()], 1500, 'fist = ball machine pass');
+  await hold(() => [L(), R()], 1500, 'ball machine passes');
 })()`;
 const INTRO = `<div class="moon"></div><div class="kicker">TCSS 490 · The Moonshot</div><h1>Moonball</h1>
   <div class="sub">3D streetball on the Moon, built with Claude Code</div>
