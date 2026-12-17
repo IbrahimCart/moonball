@@ -12,6 +12,7 @@ const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
 const OUT = path.join(__dirname, 'moonball-demo.mp4');
+const TMP = path.join(__dirname, 'moonball-demo.new.mp4'); // recorded here, then moved over OUT
 const W = 1280;
 const H = 720;
 const FPS = 30;
@@ -55,6 +56,12 @@ const OVERLAY = `(() => {
     #demo .card .url { margin-top: 30px; font: 700 26px/1 'Segoe UI', Arial; color: #ffb347; letter-spacing: 1px; }
     #demo .moon { position: absolute; width: 140px; height: 140px; border-radius: 50%; top: 70px; right: 120px; opacity: .9;
       background: radial-gradient(circle at 35% 35%, #f4f1e8, #b9b4a8 55%, #6f6b63); box-shadow: 0 0 60px rgba(255,255,255,.25); }
+    #demo .cam { position: absolute; top: 120px; right: 48px; width: 320px; height: 240px; border-radius: 12px; overflow: hidden; opacity: 0; transition: opacity .5s;
+      background: radial-gradient(ellipse at 50% 40%, #1d2340, #0a0c18); border: 1px solid rgba(255,179,71,.45); box-shadow: 0 0 30px rgba(255,140,60,.25); }
+    #demo .cam.on { opacity: 1; }
+    #demo .cam span { position: absolute; left: 12px; top: 10px; font: 700 12px/1 'Segoe UI', Arial; letter-spacing: 2px; color: #ffb347; }
+    #demo .cam i { position: absolute; left: 12px; bottom: 10px; font: italic 400 12px/1 'Segoe UI', Arial; color: #aab; }
+    #demo .cam b { position: absolute; right: 12px; bottom: 10px; font: 700 12px/1 'Segoe UI', Arial; color: #fff; }
     @keyframes rise { from { opacity: 0; transform: translateY(30px) scale(.96); letter-spacing: 30px; } to { opacity: 1; transform: none; } }
   \`;
   document.head.appendChild(css);
@@ -62,7 +69,7 @@ const OVERLAY = `(() => {
   d.id = 'demo';
   d.innerHTML = '<div class="vignette"></div><div class="bars"></div><div class="tag"></div>' +
     '<div class="cap"><div class="num"></div><div class="bar"></div><div class="box"><h2></h2><p></p></div></div>' +
-    '<div class="card"></div><div class="fade"></div>';
+    '<div class="card"></div><div class="cam"><canvas width="320" height="240"></canvas><span>HAND MODE · WEBCAM</span><b></b><i>simulated hand data</i></div><div class="fade"></div>';
   document.body.appendChild(d);
   const $ = (s) => d.querySelector(s);
   window.__demo = {
@@ -71,6 +78,20 @@ const OVERLAY = `(() => {
       const c = $('.cap');
       c.classList.remove('on');
       setTimeout(() => { $('.num').textContent = num; $('h2').textContent = title; $('p').textContent = sub; c.classList.add('on'); }, 350);
+    },
+    cam(on) { $('.cam').classList.toggle('on', on); },
+    hands(list, label) {
+      const c = $('.cam canvas'), x = c.getContext('2d');
+      x.clearRect(0, 0, 320, 240);
+      $('.cam b').textContent = label || '';
+      const bones = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+      list.forEach((h, k) => {
+        const cx = h.reduce((a, p) => a + p.x, 0) / 21, cy = h.reduce((a, p) => a + p.y, 0) / 21;
+        const P = (p) => [(1 - (cx + (p.x - cx) * 2.2)) * 320, (cy + (p.y - cy) * 2.2) * 240]; // mirrored like the in-game preview, drawn larger
+        x.strokeStyle = k ? '#ffb347' : '#6fd3ff'; x.lineWidth = 3; x.lineCap = 'round';
+        bones.forEach(([a, b]) => { const [x1, y1] = P(h[a]), [x2, y2] = P(h[b]); x.beginPath(); x.moveTo(x1, y1); x.lineTo(x2, y2); x.stroke(); });
+        x.fillStyle = '#fff'; h.forEach((p) => { const [px, py] = P(p); x.beginPath(); x.arc(px, py, 3, 0, 7); x.fill(); });
+      });
     },
     noCap() { $('.cap').classList.remove('on'); },
     tag(text) { const t = $('.tag'); t.textContent = text || ''; t.classList.toggle('on', Boolean(text)); },
@@ -91,6 +112,36 @@ const SHOT = `(() => { const g = window.__streetball, inp = g.input, me = g.play
   let done = false; const watch = () => { const m = me.meter();
     if (!done && m != null && m >= 0.82) { done = true; inp.shootUp = true; requestAnimationFrame(() => requestAnimationFrame(() => (inp.shootUp = false))); }
     if (!done) requestAnimationFrame(watch); }; requestAnimationFrame(watch); })()`;
+const HANDS = `(async () => {
+  const g = window.__streetball, D = window.__demo, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  g.input.active = false; // the real input path: hands go through the same code as the webcam
+  g.startMode('freestyle'); g.player.placeAt(0, 5, Math.PI); g.player.hasBall = true; D.cam(true);
+  function fakeHand(cx, cy, pose = 'open', s = 0.08) {
+    const mcp = { 5: [-0.3, -0.95], 9: [0, -1], 13: [0.28, -0.95], 17: [0.52, -0.85] };
+    const pts = new Array(21);
+    pts[0] = [0, 0]; pts[1] = [-0.35, -0.25]; pts[2] = [-0.55, -0.45]; pts[3] = [-0.72, -0.6]; pts[4] = [-0.85, -0.75];
+    for (const m of [5, 9, 13, 17]) { const [x, y] = mcp[m]; pts[m] = [x, y];
+      if (pose === 'fist') { pts[m + 1] = [x, y - 0.3]; pts[m + 2] = [x, y - 0.15]; pts[m + 3] = [x, y + 0.1]; }
+      else { pts[m + 1] = [x, y - 0.45]; pts[m + 2] = [x, y - 0.75]; pts[m + 3] = [x, y - 1.0]; } }
+    if (pose === 'pinch') pts[4] = [pts[8][0] + 0.05, pts[8][1] + 0.05];
+    const ids = [0, 5, 9, 13, 17];
+    const ox = ids.reduce((a, i) => a + pts[i][0], 0) / 5, oy = ids.reduce((a, i) => a + pts[i][1], 0) / 5;
+    return pts.map(([x, y]) => ({ x: cx + (x - ox) * s, y: cy + (y - oy) * s, z: 0 }));
+  }
+  const raw = (mx) => 1 - mx;
+  const L = (y = 0.55) => fakeHand(raw(0.27), y);
+  const R = (pose = 'open', x = 0.6, y = 0.5) => fakeHand(raw(x), y, pose);
+  const hold = async (fn, ms, label) => { const end = performance.now() + ms; while (performance.now() < end) { const h = fn(); g.hands.feed(h, 1 / 30); D.hands(h, label); await wait(33); } };
+  await hold(() => [L(), R()], 600, 'ready');
+  await hold(() => [L(0.44), R()], 1300, 'left hand up = run');
+  await hold(() => [L(), R()], 700, 'centre = stop');
+  for (let i = 1; i <= 5; i++) { const h = [L(), R('open', 0.6 + i * 0.07)]; g.hands.feed(h, 1 / 30); D.hands(h, 'swipe = dribble move'); await wait(33); }
+  await hold(() => [L(), R()], 1400, 'swipe = dribble move');
+  await hold(() => [L(), R('pinch')], 640, 'pinch = shoot');
+  await hold(() => [L(), R('open')], 1600, 'open = release');
+  await hold(() => [L(), R('fist')], 500, 'fist = ball machine pass');
+  await hold(() => [L(), R()], 1500, 'fist = ball machine pass');
+})()`;
 const INTRO = `<div class="moon"></div><div class="kicker">TCSS 490 · The Moonshot</div><h1>Moonball</h1>
   <div class="sub">3D streetball on the Moon, built with Claude Code</div>
   <div class="chips"><span>Electron + Three.js</span><span>Windows app + web</span><span>Multiplayer</span></div>`;
@@ -101,29 +152,30 @@ const OUTRO = `<div class="moon"></div><div class="kicker">Play it free</div><h1
 
 const SCENES = [
   [0, 6, 'Moonball', '3D streetball on the Moon, built with Claude Code (Electron + Three.js)', `(() => { const g = window.__streetball; g.input.active = true; g.startMode('3v3', 0); window.__demo.card(${JSON.stringify(INTRO)}); })()`],
-  [6, 12, 'Main menu', 'Freestyle, 2v2, 3v3, multiplayer and settings', `(() => { const g = window.__streetball; window.__demo.card(null); g.input.active = false; g.openMenu(); })()`],
-  [12, 24, 'Freestyle', 'Dribble moves picked by a right-stick flick, and a timed shot meter', `(() => { const g = window.__streetball; g.input.active = true; g.startMode('freestyle'); g.player.placeAt(0, 4, Math.PI); g.player.hasBall = true; })()`],
-  [24, 37, '3v3 full court', 'On the Moon, against AI teammates and opponents with their own ratings', `(() => { const g = window.__streetball; g.startMode('3v3', 0); g.input.forward = 0; })()`],
-  [37, 51, '2v2 · make it, take it', 'A green release goes in; the HUD shows timing, contest and the score', `(() => { const g = window.__streetball; g.startMode('2v2', 0);
+  [6, 11, 'Main menu', 'Freestyle, 2v2, 3v3, multiplayer and settings', `(() => { const g = window.__streetball; window.__demo.card(null); g.input.active = false; g.openMenu(); })()`],
+  [11, 22, 'Freestyle', 'Dribble moves picked by a right-stick flick, and a timed shot meter', `(() => { const g = window.__streetball; g.input.active = true; g.startMode('freestyle'); g.player.placeAt(0, 4, Math.PI); g.player.hasBall = true; })()`],
+  [22, 33, 'Hand mode', 'Play with your webcam: left hand moves, swipe = dribble move, pinch and open = shot, fist = pass', HANDS],
+  [33, 45, '3v3 full court', 'On the Moon, against AI teammates and opponents with their own ratings', `(() => { const g = window.__streetball; window.__demo.cam(false); g.input.active = true; g.startMode('3v3', 0); g.input.forward = 0; })()`],
+  [45, 58, '2v2 · make it, take it', 'A green release goes in; the HUD shows timing, contest and the score', `(() => { const g = window.__streetball; g.startMode('2v2', 0);
     setTimeout(() => { const t = g.team, me = g.player; t.players.forEach((x) => (x.p.hasBall = false));
       const park = setInterval(() => t.players.forEach((x, i) => !x.isYou && x.p.placeAt(i % 2 ? -6 : 6, 5.5)), 16);
       setTimeout(() => clearInterval(park), 4500);
       me.placeAt(1.5, 0.4, Math.PI); me.hasBall = true; Object.assign(t.game, { offense: 0, needsClear: false }); }, 1500); })()`],
-  [51, 71, 'Court themes', 'Pick a court in Settings: Downtown, Jungle, Tokyo or a Miami rooftop', `window.__streetball.themes.set('downtown')`],
-  [71, 77, 'Moon team vs Sun team', 'The Moon is the default court, with an astronaut crowd in the stands', `(() => { const g = window.__streetball; g.themes.set('moon'); window.__demo.tag(null); g.crowd.react('score', 0); setTimeout(() => g.crowd.react('score', 0), 2000); })()`],
-  [77, 90, 'Multiplayer', 'Same-WiFi games in the app, or copy-paste codes in the browser; AI fills empty spots', `(() => { const g = window.__streetball; g.input.active = false; g.openMenu(); document.getElementById('menu').classList.remove('on'); g.lan.open();
+  [58, 74, 'Court themes', 'Pick a court in Settings: Downtown, Jungle, Tokyo or a Miami rooftop', `window.__streetball.themes.set('downtown')`],
+  [74, 80, 'Moon team vs Sun team', 'The Moon is the default court, with an astronaut crowd in the stands', `(() => { const g = window.__streetball; g.themes.set('moon'); window.__demo.tag(null); g.crowd.react('score', 0); setTimeout(() => g.crowd.react('score', 0), 2000); })()`],
+  [80, 92, 'Multiplayer', 'Same-WiFi games in the app, or copy-paste codes in the browser; AI fills empty spots', `(() => { const g = window.__streetball; g.input.active = false; g.openMenu(); document.getElementById('menu').classList.remove('on'); g.lan.open();
     setTimeout(() => g.lan.debug.host(), 600); setTimeout(() => document.querySelector('#lan button.invite').click(), 3500); })()`],
-  [90, 100, 'Settings', 'Rebind every key and controller button; graphics, camera, difficulty and court', `(() => { const g = window.__streetball; document.getElementById('lan').classList.remove('on'); g.settingsUI.open(); })()`],
+  [92, 100, 'Settings', 'Rebind every key and controller button; graphics, camera, difficulty and court', `(() => { const g = window.__streetball; document.getElementById('lan').classList.remove('on'); g.settingsUI.open(); })()`],
   [100, 110, 'Play it free', 'ibrahimcart.github.io/moonball: 173 tests, a Windows installer and a web version', `(() => { const g = window.__streetball; g.settingsUI.close?.(); document.getElementById('settings')?.classList.remove('on'); g.input.active = true; g.startMode('3v3', 0); window.__demo.noCap(); window.__demo.card(${JSON.stringify(OUTRO)}); })()`],
 ];
 const ACTIONS = [
-  [13.5, TAP('crossover')], [15, `window.__streetball.input.forward = 1`], [16, `window.__streetball.input.forward = 0`],
-  [16.5, TAP('behindBack')], [18, TAP('crossover')], [20, SHOT],
-  [27, `window.__streetball.input.forward = 1`], [30, `window.__streetball.input.forward = 0`],
-  [40.5, SHOT],
-  [51.1, `window.__demo.tag('Downtown')`], [56, `(() => { window.__streetball.themes.set('jungle'); window.__demo.tag('Jungle'); })()`],
-  [61, `(() => { window.__streetball.themes.set('tokyo'); window.__demo.tag('Tokyo'); })()`],
-  [66, `(() => { window.__streetball.themes.set('miami'); window.__demo.tag('Miami rooftop'); })()`],
+  [12.5, TAP('crossover')], [14, `window.__streetball.input.forward = 1`], [15, `window.__streetball.input.forward = 0`],
+  [15.5, TAP('behindBack')], [17, TAP('crossover')], [18.5, SHOT],
+  [36, `window.__streetball.input.forward = 1`], [39, `window.__streetball.input.forward = 0`],
+  [48.5, SHOT],
+  [58.1, `window.__demo.tag('Downtown')`], [62, `(() => { window.__streetball.themes.set('jungle'); window.__demo.tag('Jungle'); })()`],
+  [66, `(() => { window.__streetball.themes.set('tokyo'); window.__demo.tag('Tokyo'); })()`],
+  [70, `(() => { window.__streetball.themes.set('miami'); window.__demo.tag('Miami rooftop'); })()`],
 ];
 const LENGTH = 110;
 
@@ -159,7 +211,7 @@ app.whenReady().then(async () => {
   await new Promise((r) => setTimeout(r, 2500)); // let the court and sounds load
 
   const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'bgra', '-s', `${W}x${H}`, '-r', String(FPS), '-i', '-',
-    '-vf', `fade=in:st=0:d=0.8,fade=out:st=${LENGTH - 1.2}:d=1.2`, '-c:v', 'libx264', '-preset', 'medium', '-crf', '21', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', OUT], { stdio: ['pipe', 'inherit', 'inherit'] });
+    '-vf', `fade=in:st=0:d=0.8,fade=out:st=${LENGTH - 1.2}:d=1.2`, '-c:v', 'libx264', '-preset', 'medium', '-crf', '21', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', TMP], { stdio: ['pipe', 'inherit', 'inherit'] });
   let latest = null;
   win.webContents.beginFrameSubscription(false, (img) => {
     const s = img.getSize();
@@ -186,6 +238,12 @@ app.whenReady().then(async () => {
   ff.stdin.end();
   await new Promise((r) => ff.on('close', r));
   server.kill();
+  try {
+    fs.renameSync(TMP, OUT);
+  } catch (e) {
+    console.log(`[demo] could not replace ${OUT} (is it open in a video player?): the new video is ${TMP}`);
+    return app.quit();
+  }
   const len = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', OUT]).toString().trim();
   console.log(`[demo] wrote ${OUT}: ${Number(len).toFixed(1)} s, ${(fs.statSync(OUT).size / 1e6).toFixed(1)} MB, ${frames} frames`);
   app.quit();

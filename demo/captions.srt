@@ -3,37 +3,41 @@
 Moonball: 3D streetball on the Moon, built with Claude Code (Electron + Three.js)
 
 2
-00:00:06,000 --> 00:00:12,000
+00:00:06,000 --> 00:00:11,000
 Main menu: Freestyle, 2v2, 3v3, multiplayer and settings
 
 3
-00:00:12,000 --> 00:00:24,000
+00:00:11,000 --> 00:00:22,000
 Freestyle: Dribble moves picked by a right-stick flick, and a timed shot meter
 
 4
-00:00:24,000 --> 00:00:37,000
-3v3 full court: On the Moon, against AI teammates and opponents with their own ratings
+00:00:22,000 --> 00:00:33,000
+Hand mode: Play with your webcam: left hand moves, swipe = dribble move, pinch and open = shot, fist = pass
 
 5
-00:00:37,000 --> 00:00:51,000
-2v2 · make it, take it: A green release goes in; the HUD shows timing, contest and the score
+00:00:33,000 --> 00:00:45,000
+3v3 full court: On the Moon, against AI teammates and opponents with their own ratings
 
 6
-00:00:51,000 --> 00:01:11,000
-Court themes: Pick a court in Settings: Downtown, Jungle, Tokyo or a Miami rooftop
+00:00:45,000 --> 00:00:58,000
+2v2 · make it, take it: A green release goes in; the HUD shows timing, contest and the score
 
 7
-00:01:11,000 --> 00:01:17,000
-Moon team vs Sun team: The Moon is the default court, with an astronaut crowd in the stands
+00:00:58,000 --> 00:01:14,000
+Court themes: Pick a court in Settings: Downtown, Jungle, Tokyo or a Miami rooftop
 
 8
-00:01:17,000 --> 00:01:30,000
-Multiplayer: Same-WiFi games in the app, or copy-paste codes in the browser; AI fills empty spots
+00:01:14,000 --> 00:01:20,000
+Moon team vs Sun team: The Moon is the default court, with an astronaut crowd in the stands
 
 9
-00:01:30,000 --> 00:01:40,000
-Settings: Rebind every key and controller button; graphics, camera, difficulty and court
+00:01:20,000 --> 00:01:32,000
+Multiplayer: Same-WiFi games in the app, or copy-paste codes in the browser; AI fills empty spots
 
 10
+00:01:32,000 --> 00:01:40,000
+Settings: Rebind every key and controller button; graphics, camera, difficulty and court
+
+11
 00:01:40,000 --> 00:01:50,000
 Play it free: ibrahimcart.github.io/moonball: 173 tests, a Windows installer and a web version
