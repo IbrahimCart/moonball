@@ -63,6 +63,19 @@ const OVERLAY = `(() => {
     #demo .cam span { position: absolute; left: 12px; top: 10px; font: 700 12px/1 'Segoe UI', Arial; letter-spacing: 2px; color: #ffb347; }
     #demo .cam i { position: absolute; left: 12px; bottom: 10px; font: italic 400 12px/1 'Segoe UI', Arial; color: #aab; }
     #demo .cam b { position: absolute; right: 12px; bottom: 10px; font: 700 12px/1 'Segoe UI', Arial; color: #fff; }
+    #demo .wipe { position: absolute; inset: 0; overflow: hidden; }
+    #demo .wipe .strip { position: absolute; top: -140px; height: 1000px; left: 0; width: 3600px; transform: translateX(-3800px) skewX(-18deg); }
+    #demo .wipe .strip i { position: absolute; top: 0; bottom: 0; }
+    #demo .wipe .t { left: 0; width: 160px; background: linear-gradient(90deg, transparent, #ffb347); box-shadow: 0 0 50px #ff9a3c; }
+    #demo .wipe .d { left: 160px; width: 2740px; background: #070914; }
+    #demo .wipe .o { left: 2900px; width: 520px; background: linear-gradient(90deg, #ff5f6d, #ffb347); box-shadow: 0 0 70px #ff7a45; }
+    #demo .wipe .h { left: 3420px; width: 110px; background: linear-gradient(90deg, #ffe2a8, #fff8ea); box-shadow: 0 0 50px #ffd08a; }
+    #demo .wipe.go .strip { animation: sweep 1.2s cubic-bezier(.6,.05,.4,.95) both; }
+    #demo .wipe .logo { position: absolute; left: 50%; top: 50%; width: 70px; height: 70px; margin: -35px; border-radius: 50%; opacity: 0;
+      background: radial-gradient(circle at 35% 35%, #fff8e8, #ffb347 55%, #ff5f6d); box-shadow: 0 0 50px #ff9a3c; }
+    #demo .wipe.go .logo { animation: blip 1.2s ease both; }
+    @keyframes sweep { from { transform: translateX(-3800px) skewX(-18deg); } to { transform: translateX(1700px) skewX(-18deg); } }
+    @keyframes blip { 0%, 42% { opacity: 0; transform: scale(.4); } 55% { opacity: 1; transform: scale(1); } 66%, 100% { opacity: 0; transform: scale(1.6); } }
     @keyframes rise { from { opacity: 0; transform: translateY(30px) scale(.96); letter-spacing: 30px; } to { opacity: 1; transform: none; } }
   \`;
   document.head.appendChild(css);
@@ -70,11 +83,12 @@ const OVERLAY = `(() => {
   d.id = 'demo';
   d.innerHTML = '<div class="vignette"></div><div class="bars"></div><div class="tag"></div>' +
     '<div class="cap"><div class="num"></div><div class="bar"></div><div class="box"><h2></h2><p></p></div></div>' +
-    '<div class="card"></div><div class="cam"><canvas width="320" height="240"></canvas><span>HAND MODE · WEBCAM</span><b></b><i>simulated hand data</i></div><div class="fade"></div>';
+    '<div class="card"></div><div class="cam"><canvas width="320" height="240"></canvas><span>HAND MODE · WEBCAM</span><b></b><i>simulated hand data</i></div><div class="wipe"><div class="strip"><i class="t"></i><i class="d"></i><i class="o"></i><i class="h"></i></div><div class="logo"></div></div><div class="fade"></div>';
   document.body.appendChild(d);
   const $ = (s) => d.querySelector(s);
   window.__demo = {
     fade(on) { $('.fade').classList.toggle('on', on); },
+    wipe() { $('.cap').classList.remove('on'); const w = $('.wipe'); w.classList.remove('go'); void w.offsetWidth; w.classList.add('go'); },
     cap(num, title, sub) {
       const c = $('.cap');
       c.classList.remove('on');
@@ -184,9 +198,8 @@ const LENGTH = 110;
 // the timeline: a quick fade to black before each scene, the scene, its caption (not on the title cards)
 const steps = [];
 SCENES.forEach(([at, , title, sub, js], i) => {
-  if (i > 0) steps.push([at - 0.3, `window.__demo.fade(true)`]);
+  if (i > 0) steps.push([at - 0.65, `window.__demo.wipe()`]); // the dark panel covers the screen at the scene change
   steps.push([at, js]);
-  if (i > 0) steps.push([at + 0.15, `window.__demo.fade(false)`]);
   if (i > 0 && i < SCENES.length - 1) steps.push([at + 0.4, `window.__demo.cap(${JSON.stringify(String(i).padStart(2, '0'))}, ${JSON.stringify(title)}, ${JSON.stringify(sub)})`]);
 });
 steps.push(...ACTIONS);
@@ -240,13 +253,13 @@ app.whenReady().then(async () => {
   ff.stdin.end();
   await new Promise((r) => ff.on('close', r));
   server.kill();
+  addMusic(TMP, LENGTH);
   try {
     fs.renameSync(TMP, OUT);
   } catch (e) {
     console.log(`[demo] could not replace ${OUT} (is it open in a video player?): the new video is ${TMP}`);
     return app.quit();
   }
-  addMusic(OUT, LENGTH);
   const len = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', OUT]).toString().trim();
   console.log(`[demo] wrote ${OUT}: ${Number(len).toFixed(1)} s, ${(fs.statSync(OUT).size / 1e6).toFixed(1)} MB, ${frames} frames`);
   app.quit();
