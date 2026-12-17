@@ -1,0 +1,47 @@
+1
+00:00:00,000 --> 00:00:07,000
+Moonball: a 3D streetball game I built with Claude Code (Electron + Three.js)
+
+2
+00:00:07,000 --> 00:00:19,000
+Freestyle: dribble moves picked by a right-stick flick, and a timed shot meter
+
+3
+00:00:19,000 --> 00:00:32,000
+3v3 full court on the Moon, against AI teammates and opponents
+
+4
+00:00:32,000 --> 00:00:47,000
+2v2, make it, take it: a green release goes in, and the HUD shows timing, contest and score
+
+5
+00:00:47,000 --> 00:00:52,000
+Court themes: Downtown
+
+6
+00:00:52,000 --> 00:00:57,000
+Court themes: Jungle
+
+7
+00:00:57,000 --> 00:01:02,000
+Court themes: Tokyo
+
+8
+00:01:02,000 --> 00:01:07,000
+Court themes: Miami rooftop
+
+9
+00:01:07,000 --> 00:01:12,000
+The Moon is the default court: Moon team vs Sun team, with an astronaut crowd
+
+10
+00:01:12,000 --> 00:01:25,000
+Multiplayer: same-WiFi games in the app, or copy-paste codes in the browser; AI fills empty spots
+
+11
+00:01:25,000 --> 00:01:36,000
+Settings: rebind every key and controller button, graphics, camera, difficulty and court
+
+12
+00:01:36,000 --> 00:01:46,000
+Built step by step with Claude Code: 173 tests, a Windows installer and a web version. Play it at ibrahimcart.github.io/moonball

@@ -825,3 +825,9 @@ Prompt (summary): no steal animation (reaching, playing the passing lane); no wa
 - Hand-tracking code is adapted from my earlier project *Air Orchestra* (private repo `IbrahimCart/air-orchestra`; `src/hands.js` and `src/gestures.js`, copies in `reference/`).
 - Hand tracking: Google MediaPipe Hand Landmarker (`@mediapipe/tasks-vision` 0.10.14 and `hand_landmarker.task`), Apache License 2.0. See `vendor/mediapipe/NOTICE.md`.
 - 3D: Three.js (MIT).
+
+## 2026-12-17: Demo video (branch `step-7a-demo-video`)
+
+- **Prompt:** the course's demo-video assignment (a 1–2 minute video made by a script in `demo/`, with captions, checked with ffprobe, committed as .mp4 and linked from the Artifact 5 card): "do this very quickly".
+- **What happened:** `demo/record.cjs` opens the web build in an Electron window, plays a scripted walkthrough through `window.__streetball` (Freestyle, 3v3 on the Moon, a green 2v2 shot with the HUD, the four other courts, the Moon crowd, the Multiplayer screen with an invite code, Settings), pipes every frame to ffmpeg at 30 fps and burns in the captions (`demo/captions.srt`, written from the same script). ffprobe: **106.0 s**, 52.5 MB. A contact sheet of 12 frames was checked: each scene shows what its caption says.
+- **Not shown:** hand mode (it needs the camera) and a real two-person game.
