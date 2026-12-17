@@ -9,6 +9,7 @@ const { app, BrowserWindow } = require('electron');
 const { spawn, execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const { addMusic } = require('./music.cjs'); // quiet made-in-code background music
 
 const ROOT = path.join(__dirname, '..');
 const OUT = path.join(__dirname, 'moonball-demo.mp4');
@@ -244,6 +245,7 @@ app.whenReady().then(async () => {
     console.log(`[demo] could not replace ${OUT} (is it open in a video player?): the new video is ${TMP}`);
     return app.quit();
   }
+  addMusic(OUT, LENGTH);
   const len = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', OUT]).toString().trim();
   console.log(`[demo] wrote ${OUT}: ${Number(len).toFixed(1)} s, ${(fs.statSync(OUT).size / 1e6).toFixed(1)} MB, ${frames} frames`);
   app.quit();
