@@ -1,47 +1,39 @@
 1
-00:00:00,000 --> 00:00:07,000
-Moonball: a 3D streetball game I built with Claude Code (Electron + Three.js)
+00:00:00,000 --> 00:00:06,000
+Moonball: 3D streetball on the Moon, built with Claude Code (Electron + Three.js)
 
 2
-00:00:07,000 --> 00:00:19,000
-Freestyle: dribble moves picked by a right-stick flick, and a timed shot meter
+00:00:06,000 --> 00:00:12,000
+Main menu: Freestyle, 2v2, 3v3, multiplayer and settings
 
 3
-00:00:19,000 --> 00:00:32,000
-3v3 full court on the Moon, against AI teammates and opponents
+00:00:12,000 --> 00:00:24,000
+Freestyle: Dribble moves picked by a right-stick flick, and a timed shot meter
 
 4
-00:00:32,000 --> 00:00:47,000
-2v2, make it, take it: a green release goes in, and the HUD shows timing, contest and score
+00:00:24,000 --> 00:00:37,000
+3v3 full court: On the Moon, against AI teammates and opponents with their own ratings
 
 5
-00:00:47,000 --> 00:00:52,000
-Court themes: Downtown
+00:00:37,000 --> 00:00:51,000
+2v2 · make it, take it: A green release goes in; the HUD shows timing, contest and the score
 
 6
-00:00:52,000 --> 00:00:57,000
-Court themes: Jungle
+00:00:51,000 --> 00:01:11,000
+Court themes: Pick a court in Settings: Downtown, Jungle, Tokyo or a Miami rooftop
 
 7
-00:00:57,000 --> 00:01:02,000
-Court themes: Tokyo
+00:01:11,000 --> 00:01:17,000
+Moon team vs Sun team: The Moon is the default court, with an astronaut crowd in the stands
 
 8
-00:01:02,000 --> 00:01:07,000
-Court themes: Miami rooftop
+00:01:17,000 --> 00:01:30,000
+Multiplayer: Same-WiFi games in the app, or copy-paste codes in the browser; AI fills empty spots
 
 9
-00:01:07,000 --> 00:01:12,000
-The Moon is the default court: Moon team vs Sun team, with an astronaut crowd
+00:01:30,000 --> 00:01:40,000
+Settings: Rebind every key and controller button; graphics, camera, difficulty and court
 
 10
-00:01:12,000 --> 00:01:25,000
-Multiplayer: same-WiFi games in the app, or copy-paste codes in the browser; AI fills empty spots
-
-11
-00:01:25,000 --> 00:01:36,000
-Settings: rebind every key and controller button, graphics, camera, difficulty and court
-
-12
-00:01:36,000 --> 00:01:46,000
-Built step by step with Claude Code: 173 tests, a Windows installer and a web version. Play it at ibrahimcart.github.io/moonball
+00:01:40,000 --> 00:01:50,000
+Play it free: ibrahimcart.github.io/moonball: 173 tests, a Windows installer and a web version
